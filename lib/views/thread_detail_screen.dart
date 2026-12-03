@@ -89,11 +89,25 @@ class _ThreadDetailScreenState extends State<ThreadDetailScreen> {
   }
 
   Future<void> _messageAuthor() async {
-    final otherName = displayName(widget.post.authorName, context.l10n);
-    final conversationId = await ConversationService().getOrCreateConversation(
-      otherUid: widget.post.authorId,
-      otherName: widget.post.authorName,
-    );
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final otherName = displayName(widget.post.authorName, l10n);
+    final String conversationId;
+    try {
+      conversationId = await ConversationService().getOrCreateConversation(
+        otherUid: widget.post.authorId,
+        otherName: widget.post.authorName,
+      );
+    } on ChatNotAllowedException {
+      // The author turned off new chats or blocked me (not told which).
+      messenger.showSnackBar(SnackBar(content: Text(l10n.inboxChatNotAllowed)));
+      return;
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.openConversationFailed('$e'))),
+      );
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(

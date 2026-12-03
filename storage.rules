@@ -1,5 +1,11 @@
 rules_version = '2';
 
+// Several rules below call firestore.get()/exists() (cross-service rules).
+// In production that only works if the Storage service agent has the
+// "Firebase Rules Firestore Service Agent" IAM role — the CLI offers to
+// grant it on an interactive deploy (non-interactive deploys skip the
+// check). Without it those reads fail and uploads return
+// storage/unauthorized.
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -46,11 +52,23 @@ service firebase.storage {
     // only readable/writable by the two conversation participants. Uses a
     // cross-service Firestore lookup, which Firebase asks to authorise on
     // the first deploy of these rules.
+    //
+    // Inbox (Feature E): uploads are also refused when the other participant
+    // blocked the uploader — the message write would be refused anyway
+    // (firestore.rules), and the files would be left orphaned.
+    function conversationParticipants(conversationId) {
+      return firestore.get(/databases/(default)/documents/conversations/$(conversationId)).data.participants;
+    }
     match /conversations/{conversationId}/{messageId}/{fileName} {
-      allow read, write: if request.auth != null
-        && request.auth.uid in firestore.get(
-             /databases/(default)/documents/conversations/$(conversationId)).data.participants;
-      allow delete: if false;
+      allow read, delete: if request.auth != null
+        && request.auth.uid in conversationParticipants(conversationId);
+      allow create, update: if request.auth != null
+        && request.auth.uid in conversationParticipants(conversationId)
+        && !firestore.exists(/databases/(default)/documents/users/$(
+             conversationParticipants(conversationId)[0] == request.auth.uid
+               ? conversationParticipants(conversationId)[1]
+               : conversationParticipants(conversationId)[0]
+           )/blocked/$(request.auth.uid));
     }
 
     // subcategoryFeeds/{categoryId}/posts/{postId}/… and …/messages/{id}/…
@@ -97,6 +115,18 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // ── Post groups (Feature D) ──
+    // Cover images of postGroups (admin dashboard, PostGroupsView). The
+    // Firestore docs are admin-only, so their images are too: everyone
+    // signed in reads, only admins upload/replace/delete.
+    match /postGroups/{allPaths=**} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isAdmin();
+    }
+
     // Everything else (admin-curated content uploaded from the Vue
     // dashboard — thumbnails/, posts/{type}s/, etc.) — same permissive,
     // authenticated-only posture as firestore.rules uses for /posts,
@@ -108,7 +138,7 @@ service firebase.storage {
     match /{topFolder}/{allPaths=**} {
       allow read, write: if request.auth != null
         && !(topFolder in ['threadPosts', 'conversations', 'subcategoryFeeds',
-                           'userGroups', 'withdrawals']);
+                           'userGroups', 'withdrawals', 'postGroups']);
     }
   }
 }

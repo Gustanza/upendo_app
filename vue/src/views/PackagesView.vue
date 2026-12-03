@@ -42,6 +42,7 @@
         <thead>
           <tr>
             <th>Package</th>
+            <th>Translations</th>
             <th>Price</th>
             <th>Duration</th>
             <th>Status</th>
@@ -54,6 +55,12 @@
               <div class="pkg-name-cell">
                 <span class="pkg-name">{{ pkg.name }}</span>
                 <span v-if="pkg.description" class="pkg-desc">{{ pkg.description }}</span>
+              </div>
+            </td>
+            <td>
+              <div class="tr-cell">
+                <div class="tr-line"><span class="tr-key">Name</span><TranslationBadges :value="pkg.nameI18n" /></div>
+                <div class="tr-line"><span class="tr-key">Desc.</span><TranslationBadges :value="pkg.descriptionI18n" /></div>
               </div>
             </td>
             <td class="price-cell">
@@ -124,6 +131,8 @@
             <input v-model="form.name" class="field-input" type="text" placeholder="e.g. Mwezi 1" />
           </div>
 
+          <TranslationFields v-model="form.nameI18n" />
+
           <div class="fields-row">
             <div class="field">
               <label class="field-label">Price <span class="required">*</span></label>
@@ -149,6 +158,13 @@
             <label class="field-label">Description</label>
             <textarea v-model="form.description" class="field-input textarea" rows="2" placeholder="Short description shown to user…"></textarea>
           </div>
+
+          <TranslationFields
+            v-model="form.descriptionI18n"
+            title="Description translations (optional)"
+            hint="Shown to app users using that language. Empty = falls back to the main description."
+            multiline
+          />
 
           <!-- Active toggle -->
           <div class="toggle-row">
@@ -198,6 +214,9 @@ import {
   doc, addDoc, updateDoc, deleteDoc, serverTimestamp,
 } from 'firebase/firestore'
 import { db } from '../fireconfigs.js'
+import { emptyI18n, i18nFromDoc, i18nPayload } from '../utils/i18nFields.js'
+import TranslationFields from '../components/TranslationFields.vue'
+import TranslationBadges from '../components/TranslationBadges.vue'
 
 const PAGE_SIZE      = 10
 const packages       = ref([])
@@ -212,10 +231,12 @@ const formError      = ref('')
 
 const form = reactive({
   name: '',
+  nameI18n: emptyI18n(),
   price: '',
   currency: 'TZS',
   durationDays: 30,
   description: '',
+  descriptionI18n: emptyI18n(),
   isActive: true,
 })
 
@@ -243,6 +264,8 @@ function resetForm() {
   form.currency    = 'TZS'
   form.durationDays = 30
   form.description = ''
+  form.nameI18n    = emptyI18n()
+  form.descriptionI18n = emptyI18n()
   form.isActive    = true
   formError.value  = ''
 }
@@ -260,6 +283,8 @@ function openEdit(pkg) {
   form.currency     = pkg.currency || 'TZS'
   form.durationDays = pkg.durationDays
   form.description  = pkg.description || ''
+  form.nameI18n     = i18nFromDoc(pkg.nameI18n)
+  form.descriptionI18n = i18nFromDoc(pkg.descriptionI18n)
   form.isActive     = pkg.isActive ?? true
   formError.value   = ''
   showModal.value   = true
@@ -293,7 +318,13 @@ async function savePackage() {
       isActive: form.isActive,
     }
 
-    if (editingPackage.value) {
+    const isUpdate = !!editingPackage.value
+    Object.assign(payload,
+      i18nPayload('nameI18n', form.nameI18n, isUpdate),
+      i18nPayload('descriptionI18n', form.descriptionI18n, isUpdate),
+    )
+
+    if (isUpdate) {
       await updateDoc(doc(db, 'packages', editingPackage.value.id), {
         ...payload,
         updatedAt: serverTimestamp(),
@@ -376,6 +407,10 @@ async function doDelete() {
 .pkg-name-cell { display: flex; flex-direction: column; gap: 2px; }
 .pkg-name { font-size: 15px; font-weight: 600; color: #1a1d2e; }
 .pkg-desc { font-size: 12px; color: #6b7280; }
+
+.tr-cell { display: flex; flex-direction: column; gap: 4px; }
+.tr-line { display: flex; align-items: center; gap: 6px; }
+.tr-key { font-size: 11px; color: #9ca3af; width: 34px; }
 
 .price-cell .price { font-size: 14px; font-weight: 700; color: #1a1d2e; font-family: monospace; }
 

@@ -18,8 +18,9 @@ class ChatChannel {
   /// Group rooms show (and store) the sender's name on each bubble.
   final bool showSenderNames;
 
-  /// Rooms let senders delete their own messages, and [moderatorId] (a
-  /// group owner) delete anyone's. 1:1 messages can't be deleted.
+  /// Senders may delete their own messages; in rooms [moderatorId] (a
+  /// group owner) may also delete anyone's. In 1:1 chats only the sender
+  /// can — the message disappears for both participants.
   final bool allowDeletingMessages;
   final String? moderatorId;
 
@@ -41,6 +42,7 @@ class ChatChannel {
         messagesPath: 'conversations/$conversationId/messages',
         storagePrefix: 'conversations/$conversationId',
         conversationId: conversationId,
+        allowDeletingMessages: true,
       );
 
   /// The open chat room every user can join inside a subcategory.

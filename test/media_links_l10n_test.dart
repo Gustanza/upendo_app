@@ -83,7 +83,9 @@ void main() {
       final room = ChatChannel.group('g1', ownerId: 'owner');
       expect(room.canDelete(senderId: 'alice', myUid: 'owner'), isTrue);
       expect(room.canDelete(senderId: 'alice', myUid: 'bob'), isFalse);
-      expect(ChatChannel.conversation('a_b').canDelete(senderId: 'a', myUid: 'a'), isFalse);
+      // 1:1 chats: the sender may delete their own message, nobody else.
+      expect(ChatChannel.conversation('a_b').canDelete(senderId: 'a', myUid: 'a'), isTrue);
+      expect(ChatChannel.conversation('a_b').canDelete(senderId: 'a', myUid: 'b'), isFalse);
     });
   });
 
@@ -120,10 +122,10 @@ void main() {
   });
 
   group('localization', () {
-    test('Swahili is the default; unknown codes fall back to it', () {
-      expect(LocaleController.defaultLocale, const Locale('sw'));
-      expect(LocaleController.resolve(null), const Locale('sw'));
-      expect(LocaleController.resolve('de'), const Locale('sw'));
+    test('English is the default; unknown codes fall back to it', () {
+      expect(LocaleController.defaultLocale, const Locale('en'));
+      expect(LocaleController.resolve(null), const Locale('en'));
+      expect(LocaleController.resolve('de'), const Locale('en'));
       expect(LocaleController.resolve('fr'), const Locale('fr'));
     });
 

@@ -3,6 +3,8 @@ import '../l10n/l10n.dart';
 import '../models/category_model.dart';
 import '../services/category_service.dart';
 import '../utils/category_navigation.dart';
+import '../utils/category_order.dart';
+import '../utils/localized_text.dart';
 
 class CategorySearchDelegate extends SearchDelegate<Category?> {
   final CategoryService _categoryService = CategoryService();
@@ -61,10 +63,14 @@ class CategorySearchDelegate extends SearchDelegate<Category?> {
         }
 
         final categories = snapshot.data ?? [];
-        final lowerQuery = query.toLowerCase();
-        final matches = categories
-            .where((c) => c.name.toLowerCase().contains(lowerQuery))
-            .toList();
+        // Matches the base name and every translation, so a category can
+        // be found by any of its names whatever the UI language.
+        // Mains and subcategories of different parents mixed together, so
+        // sorted by (natural, localized) name rather than per-list order.
+        final matches = sortCategoriesByName(
+          categories.where((c) => c.matchesQuery(query)),
+          languageCode: context.contentLanguageCode,
+        );
 
         if (matches.isEmpty) {
           return Center(child: Text(context.l10n.categoryNotFound));
@@ -75,6 +81,7 @@ class CategorySearchDelegate extends SearchDelegate<Category?> {
         // *someone's* parent to decide leaf vs. parent at tap time.
         final parentIdsWithChildren =
             categories.map((c) => c.parentId).whereType<String>().toSet();
+        final byId = {for (final c in categories) c.id: c};
 
         return ListView.builder(
           itemCount: matches.length,
@@ -86,7 +93,7 @@ class CategorySearchDelegate extends SearchDelegate<Category?> {
                 child: Icon(category.icon, color: Colors.white),
               ),
               title: Text(
-                category.name,
+                category.displayNameIn(context.contentLanguageCode),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               subtitle:
@@ -96,6 +103,9 @@ class CategorySearchDelegate extends SearchDelegate<Category?> {
                 context,
                 category,
                 hasChildren: parentIdsWithChildren.contains(category.id),
+                // Opened directly, not from inside its main: a protected
+                // main's password still applies (its posts show here too).
+                parent: byId[category.parentId],
               ),
             );
           },

@@ -18,18 +18,25 @@ import '../widgets/category_password_dialog.dart';
 // Only a bool is needed for children: SubcategoriesScreen subscribes to the
 // live category stream itself rather than being handed a static list, so
 // admin changes still show up while it's open.
+///
+/// [parent] is the subcategory's main category when the subcategory is
+/// opened directly (e.g. from search) rather than from inside its already
+/// unlocked main: a subcategory's Topics tab also lists its main's posts
+/// (Feature B), so a password-protected main must be unlocked first.
 Future<void> openCategory(
   BuildContext context,
   Category category, {
   required bool hasChildren,
+  Category? parent,
 }) async {
-  if (category.isProtected) {
+  for (final gate in categoryPasswordGates(category, parent: parent)) {
     final unlocked = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => CategoryPasswordDialog(category: category),
+      builder: (_) => CategoryPasswordDialog(category: gate),
     );
     if (unlocked != true) return;
+    if (!context.mounted) return;
   }
   if (!context.mounted) return;
   UnreadBadgeService.instance.markCategorySeen(category.id);
@@ -53,3 +60,16 @@ void openCategoryGroup(BuildContext context, CategoryGroup group) {
     MaterialPageRoute(builder: (_) => CategoryGroupScreen(group: group)),
   );
 }
+
+/// Categories whose password must be entered, in order, before [category]
+/// opens. [parent] is given only when a subcategory is opened without
+/// passing through its main (see [openCategory]); its password then guards
+/// the main's posts shown in the subcategory.
+List<Category> categoryPasswordGates(Category category, {Category? parent}) => [
+      if (parent != null &&
+          parent.isProtected &&
+          !category.isMain &&
+          parent.id == category.parentId)
+        parent,
+      if (category.isProtected) category,
+    ];

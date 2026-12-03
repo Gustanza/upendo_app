@@ -1012,4 +1012,183 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get paymentUnderpaid =>
       'The amount paid is less than the package price, so the subscription was not activated. Contact us for help.';
+
+  @override
+  String groupPhotoFailed(String error) {
+    return 'Group created, but the picture could not be uploaded: $error';
+  }
+
+  @override
+  String get tabSubcategories => 'Sections';
+
+  @override
+  String get postGroupsTitle => 'Topic Collections';
+
+  @override
+  String postGroupTopicsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count topics',
+      one: '1 topic',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get postGroupsEmpty => 'No topic collections yet.';
+
+  @override
+  String get postGroupEmpty => 'No topics in this collection yet';
+
+  @override
+  String get postGroupEmptyBody => 'Topics added to it will appear here.';
+
+  @override
+  String get postGroupUnavailable => 'This collection is no longer available.';
+
+  @override
+  String get postGroupNewLabel => 'NEW';
+
+  @override
+  String get groupBadgeMains => 'Categories';
+
+  @override
+  String get groupBadgeSubs => 'Sections';
+
+  @override
+  String get groupBadgeUserGroups => 'Groups';
+
+  @override
+  String groupBadgeSummary(int mains, int subs, int groups) {
+    return 'New — categories: $mains, sections: $subs, groups: $groups';
+  }
+
+  @override
+  String get inboxSearchHint => 'Search chats';
+
+  @override
+  String get inboxFilterAll => 'All';
+
+  @override
+  String get inboxFilterUnread => 'Unread';
+
+  @override
+  String get inboxFilterArchived => 'Archived';
+
+  @override
+  String get inboxContacts => 'Contacts';
+
+  @override
+  String get inboxPrivacySecurity => 'Privacy & security';
+
+  @override
+  String get inboxBlockedUsers => 'Blocked users';
+
+  @override
+  String get inboxNoUnread => 'No unread messages';
+
+  @override
+  String get inboxNoArchived => 'No archived chats';
+
+  @override
+  String inboxNoSearchResults(String query) {
+    return 'No results for \"$query\"';
+  }
+
+  @override
+  String inboxNoMessagesMatch(String query) {
+    return 'No messages contain \"$query\"';
+  }
+
+  @override
+  String get inboxArchive => 'Archive';
+
+  @override
+  String get inboxUnarchive => 'Unarchive';
+
+  @override
+  String get inboxArchivedSnack => 'Chat archived';
+
+  @override
+  String get inboxUnarchivedSnack => 'Chat moved back to your messages';
+
+  @override
+  String get inboxMarkRead => 'Mark as read';
+
+  @override
+  String get inboxBlock => 'Block';
+
+  @override
+  String get inboxUnblock => 'Unblock';
+
+  @override
+  String inboxBlockTitle(String name) {
+    return 'Block $name?';
+  }
+
+  @override
+  String get inboxBlockBody =>
+      'They won\'t be able to message you or start a new chat with you, and they won\'t be told. Your chat history stays. You can unblock them anytime.';
+
+  @override
+  String inboxBlockedSnack(String name) {
+    return '$name is blocked';
+  }
+
+  @override
+  String inboxUnblockedSnack(String name) {
+    return '$name is unblocked';
+  }
+
+  @override
+  String get inboxBlockedLabel => 'Blocked';
+
+  @override
+  String inboxYouBlockedBanner(String name) {
+    return 'You blocked $name. Unblock to send messages.';
+  }
+
+  @override
+  String get inboxSendNotAllowed =>
+      'Message not sent: this person isn\'t accepting your messages.';
+
+  @override
+  String get inboxChatNotAllowed => 'This person isn\'t accepting new chats.';
+
+  @override
+  String get inboxSearchInChat => 'Search in chat';
+
+  @override
+  String get inboxSearchMessagesHint => 'Search messages';
+
+  @override
+  String get inboxCloseSearch => 'Close search';
+
+  @override
+  String get inboxContactsSearchHint => 'Search contacts';
+
+  @override
+  String get inboxNoContacts =>
+      'No contacts yet. People you chat with will appear here.';
+
+  @override
+  String get inboxNewChat => 'New chat';
+
+  @override
+  String get inboxSendMessage => 'Message';
+
+  @override
+  String get inboxAllowNewChats => 'Allow new chats from anyone';
+
+  @override
+  String get inboxAllowNewChatsBody =>
+      'When this is off, people you haven\'t chatted with before can\'t start a conversation with you. Your existing chats keep working.';
+
+  @override
+  String get inboxBlockingInfo =>
+      'People you block can\'t send you messages or start a chat with you. They aren\'t notified, and your chat history is kept.';
+
+  @override
+  String get inboxNoBlockedUsers => 'You haven\'t blocked anyone.';
 }

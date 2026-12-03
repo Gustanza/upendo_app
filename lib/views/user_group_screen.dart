@@ -4,6 +4,7 @@ import '../l10n/l10n.dart';
 import '../models/chat_channel.dart';
 import '../models/thread_scope.dart';
 import '../models/user_group_model.dart';
+import '../services/unread_badge_service.dart';
 import '../services/user_group_service.dart';
 import '../utils/display_name.dart';
 import '../utils/time_ago.dart';
@@ -28,6 +29,21 @@ class _UserGroupScreenState extends State<UserGroupScreen> {
   late final Stream<UserGroup?> _group = _service.watchGroup(widget.groupId);
   late final Stream<bool> _isMember = _service.watchIsMember(widget.groupId);
   bool _busy = false;
+
+  // The group's posts/chat count towards its category group's unread
+  // badge (UnreadBadgeService) until opened. Marked on the way in and again
+  // on the way out, so what arrived while it was open doesn't count either.
+  @override
+  void initState() {
+    super.initState();
+    UnreadBadgeService.instance.enterUserGroup(widget.groupId);
+  }
+
+  @override
+  void dispose() {
+    UnreadBadgeService.instance.leaveUserGroup(widget.groupId);
+    super.dispose();
+  }
 
   void _snack(String msg) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));

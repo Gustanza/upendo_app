@@ -1839,6 +1839,306 @@ abstract class AppLocalizations {
   /// In sw, this message translates to:
   /// **'Kiasi kilicholipwa ni kidogo kuliko bei ya kifurushi, kwa hiyo usajili haujawashwa. Wasiliana nasi kwa msaada.'**
   String get paymentUnderpaid;
+
+  /// No description provided for @groupPhotoFailed.
+  ///
+  /// In sw, this message translates to:
+  /// **'Kikundi kimeundwa, lakini picha haikuweza kupakiwa: {error}'**
+  String groupPhotoFailed(String error);
+
+  /// No description provided for @tabSubcategories.
+  ///
+  /// In sw, this message translates to:
+  /// **'Vipengele'**
+  String get tabSubcategories;
+
+  /// No description provided for @postGroupsTitle.
+  ///
+  /// In sw, this message translates to:
+  /// **'Makundi ya Mada'**
+  String get postGroupsTitle;
+
+  /// No description provided for @postGroupTopicsCount.
+  ///
+  /// In sw, this message translates to:
+  /// **'Mada {count}'**
+  String postGroupTopicsCount(int count);
+
+  /// No description provided for @postGroupsEmpty.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hakuna makundi ya mada kwa sasa.'**
+  String get postGroupsEmpty;
+
+  /// No description provided for @postGroupEmpty.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hakuna mada kwenye kundi hili bado'**
+  String get postGroupEmpty;
+
+  /// No description provided for @postGroupEmptyBody.
+  ///
+  /// In sw, this message translates to:
+  /// **'Mada zitakazoongezwa zitaonekana hapa.'**
+  String get postGroupEmptyBody;
+
+  /// No description provided for @postGroupUnavailable.
+  ///
+  /// In sw, this message translates to:
+  /// **'Kundi hili halipatikani tena.'**
+  String get postGroupUnavailable;
+
+  /// No description provided for @postGroupNewLabel.
+  ///
+  /// In sw, this message translates to:
+  /// **'MPYA'**
+  String get postGroupNewLabel;
+
+  /// Label of the unread-count chip for a category group's main categories
+  ///
+  /// In sw, this message translates to:
+  /// **'Mada'**
+  String get groupBadgeMains;
+
+  /// Label of the unread-count chip for a category group's subcategories
+  ///
+  /// In sw, this message translates to:
+  /// **'Vipengele'**
+  String get groupBadgeSubs;
+
+  /// Label of the unread-count chip for the user groups (inside a category group) the user is a member of
+  ///
+  /// In sw, this message translates to:
+  /// **'Vikundi'**
+  String get groupBadgeUserGroups;
+
+  /// Accessibility/tooltip text for a category group's unread counts
+  ///
+  /// In sw, this message translates to:
+  /// **'Mpya — Mada: {mains}, Vipengele: {subs}, Vikundi: {groups}'**
+  String groupBadgeSummary(int mains, int subs, int groups);
+
+  /// No description provided for @inboxSearchHint.
+  ///
+  /// In sw, this message translates to:
+  /// **'Tafuta mazungumzo'**
+  String get inboxSearchHint;
+
+  /// No description provided for @inboxFilterAll.
+  ///
+  /// In sw, this message translates to:
+  /// **'Zote'**
+  String get inboxFilterAll;
+
+  /// No description provided for @inboxFilterUnread.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hazijasomwa'**
+  String get inboxFilterUnread;
+
+  /// No description provided for @inboxFilterArchived.
+  ///
+  /// In sw, this message translates to:
+  /// **'Zilizohifadhiwa'**
+  String get inboxFilterArchived;
+
+  /// No description provided for @inboxContacts.
+  ///
+  /// In sw, this message translates to:
+  /// **'Anwani'**
+  String get inboxContacts;
+
+  /// No description provided for @inboxPrivacySecurity.
+  ///
+  /// In sw, this message translates to:
+  /// **'Faragha na usalama'**
+  String get inboxPrivacySecurity;
+
+  /// No description provided for @inboxBlockedUsers.
+  ///
+  /// In sw, this message translates to:
+  /// **'Watu uliowazuia'**
+  String get inboxBlockedUsers;
+
+  /// No description provided for @inboxNoUnread.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hakuna ujumbe ambao haujasomwa'**
+  String get inboxNoUnread;
+
+  /// No description provided for @inboxNoArchived.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hakuna mazungumzo yaliyohifadhiwa'**
+  String get inboxNoArchived;
+
+  /// Inbox/contacts search found nothing
+  ///
+  /// In sw, this message translates to:
+  /// **'Hakuna matokeo ya \"{query}\"'**
+  String inboxNoSearchResults(String query);
+
+  /// In-chat message search found nothing
+  ///
+  /// In sw, this message translates to:
+  /// **'Hakuna ujumbe wenye \"{query}\"'**
+  String inboxNoMessagesMatch(String query);
+
+  /// No description provided for @inboxArchive.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hifadhi kando'**
+  String get inboxArchive;
+
+  /// No description provided for @inboxUnarchive.
+  ///
+  /// In sw, this message translates to:
+  /// **'Rudisha kwenye jumbe'**
+  String get inboxUnarchive;
+
+  /// No description provided for @inboxArchivedSnack.
+  ///
+  /// In sw, this message translates to:
+  /// **'Mazungumzo yamehifadhiwa kando'**
+  String get inboxArchivedSnack;
+
+  /// No description provided for @inboxUnarchivedSnack.
+  ///
+  /// In sw, this message translates to:
+  /// **'Mazungumzo yamerudishwa kwenye jumbe zako'**
+  String get inboxUnarchivedSnack;
+
+  /// No description provided for @inboxMarkRead.
+  ///
+  /// In sw, this message translates to:
+  /// **'Weka kuwa yamesomwa'**
+  String get inboxMarkRead;
+
+  /// No description provided for @inboxBlock.
+  ///
+  /// In sw, this message translates to:
+  /// **'Zuia'**
+  String get inboxBlock;
+
+  /// No description provided for @inboxUnblock.
+  ///
+  /// In sw, this message translates to:
+  /// **'Ondoa kizuizi'**
+  String get inboxUnblock;
+
+  /// No description provided for @inboxBlockTitle.
+  ///
+  /// In sw, this message translates to:
+  /// **'Umzuie {name}?'**
+  String inboxBlockTitle(String name);
+
+  /// No description provided for @inboxBlockBody.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hataweza kukutumia ujumbe wala kuanzisha mazungumzo mapya nawe, na hatajulishwa. Historia ya mazungumzo itabaki. Unaweza kuondoa kizuizi wakati wowote.'**
+  String get inboxBlockBody;
+
+  /// No description provided for @inboxBlockedSnack.
+  ///
+  /// In sw, this message translates to:
+  /// **'Umemzuia {name}'**
+  String inboxBlockedSnack(String name);
+
+  /// No description provided for @inboxUnblockedSnack.
+  ///
+  /// In sw, this message translates to:
+  /// **'Umemwondolea {name} kizuizi'**
+  String inboxUnblockedSnack(String name);
+
+  /// No description provided for @inboxBlockedLabel.
+  ///
+  /// In sw, this message translates to:
+  /// **'Amezuiwa'**
+  String get inboxBlockedLabel;
+
+  /// Shown instead of the message composer in a chat with someone the user blocked
+  ///
+  /// In sw, this message translates to:
+  /// **'Umemzuia {name}. Ondoa kizuizi ili kutuma ujumbe.'**
+  String inboxYouBlockedBanner(String name);
+
+  /// No description provided for @inboxSendNotAllowed.
+  ///
+  /// In sw, this message translates to:
+  /// **'Ujumbe haujatumwa: mtu huyu hapokei jumbe zako.'**
+  String get inboxSendNotAllowed;
+
+  /// No description provided for @inboxChatNotAllowed.
+  ///
+  /// In sw, this message translates to:
+  /// **'Mtu huyu hapokei mazungumzo mapya.'**
+  String get inboxChatNotAllowed;
+
+  /// No description provided for @inboxSearchInChat.
+  ///
+  /// In sw, this message translates to:
+  /// **'Tafuta ndani ya mazungumzo'**
+  String get inboxSearchInChat;
+
+  /// No description provided for @inboxSearchMessagesHint.
+  ///
+  /// In sw, this message translates to:
+  /// **'Tafuta ujumbe'**
+  String get inboxSearchMessagesHint;
+
+  /// No description provided for @inboxCloseSearch.
+  ///
+  /// In sw, this message translates to:
+  /// **'Funga utafutaji'**
+  String get inboxCloseSearch;
+
+  /// No description provided for @inboxContactsSearchHint.
+  ///
+  /// In sw, this message translates to:
+  /// **'Tafuta anwani'**
+  String get inboxContactsSearchHint;
+
+  /// No description provided for @inboxNoContacts.
+  ///
+  /// In sw, this message translates to:
+  /// **'Bado huna anwani. Watu unaozungumza nao wataonekana hapa.'**
+  String get inboxNoContacts;
+
+  /// No description provided for @inboxNewChat.
+  ///
+  /// In sw, this message translates to:
+  /// **'Mazungumzo mapya'**
+  String get inboxNewChat;
+
+  /// No description provided for @inboxSendMessage.
+  ///
+  /// In sw, this message translates to:
+  /// **'Tuma ujumbe'**
+  String get inboxSendMessage;
+
+  /// No description provided for @inboxAllowNewChats.
+  ///
+  /// In sw, this message translates to:
+  /// **'Ruhusu mtu yeyote kuanzisha mazungumzo nawe'**
+  String get inboxAllowNewChats;
+
+  /// No description provided for @inboxAllowNewChatsBody.
+  ///
+  /// In sw, this message translates to:
+  /// **'Ukizima, watu ambao hamjawahi kuzungumza hawataweza kuanzisha mazungumzo nawe. Mazungumzo yaliyopo yataendelea kama kawaida.'**
+  String get inboxAllowNewChatsBody;
+
+  /// No description provided for @inboxBlockingInfo.
+  ///
+  /// In sw, this message translates to:
+  /// **'Watu unaowazuia hawawezi kukutumia ujumbe wala kuanzisha mazungumzo nawe. Hawajulishwi, na historia ya mazungumzo inabaki.'**
+  String get inboxBlockingInfo;
+
+  /// No description provided for @inboxNoBlockedUsers.
+  ///
+  /// In sw, this message translates to:
+  /// **'Hujamzuia mtu yeyote.'**
+  String get inboxNoBlockedUsers;
 }
 
 class _AppLocalizationsDelegate

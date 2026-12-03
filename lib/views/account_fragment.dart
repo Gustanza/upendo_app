@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../models/user_model.dart';
 import '../services/locale_controller.dart';
 import '../services/user_preferences.dart';
+import '../utils/localized_text.dart';
 import '../widgets/referral_code_card.dart';
 import 'profile_payment_screen.dart';
 import 'wallet_screen.dart';
@@ -25,7 +26,10 @@ class _AccountFragmentState extends State<AccountFragment> {
   UserModel? _user;
   bool _isActive = false;
   DateTime? _subscriptionExpiry;
+  // Raw base name + translations; localized in build so a language switch
+  // shows the right translation without refetching.
   String? _packageName;
+  Object? _packageNameI18n;
   int? _packageDurationDays;
   bool _isLoading = true;
 
@@ -43,6 +47,7 @@ class _AccountFragmentState extends State<AccountFragment> {
     DateTime? expiry;
     String? packageId;
     String? packageName;
+    Object? packageNameI18n;
     int? durationDays;
 
     if (authUser != null) {
@@ -66,6 +71,7 @@ class _AccountFragmentState extends State<AccountFragment> {
             .doc(packageId)
             .get();
         packageName  = pkgDoc.data()?['name'] as String?;
+        packageNameI18n = pkgDoc.data()?['nameI18n'];
         durationDays = (pkgDoc.data()?['durationDays'] as num?)?.toInt();
       }
     }
@@ -76,6 +82,7 @@ class _AccountFragmentState extends State<AccountFragment> {
       _isActive             = isActive;
       _subscriptionExpiry   = expiry;
       _packageName          = packageName;
+      _packageNameI18n      = packageNameI18n;
       _packageDurationDays  = durationDays;
       _isLoading            = false;
     });
@@ -460,7 +467,10 @@ class _AccountFragmentState extends State<AccountFragment> {
 
         // Package name
         Text(
-          _packageName ?? context.l10n.subscriptionPackage,
+          _packageName == null
+              ? context.l10n.subscriptionPackage
+              : localizedText(_packageNameI18n, _packageName!,
+                  languageCode: context.contentLanguageCode),
           style: const TextStyle(
             color: Colors.white,
             fontSize: 22,

@@ -104,6 +104,35 @@ service cloud.firestore {
       }
     }
 
+    // ── Inbox (Feature E): read markers, archive, blocking, allowNewChats ─
+    // The other uid of a 2-person conversation `participants` list.
+    function otherParticipant(participants) {
+      return participants[0] == request.auth.uid ? participants[1] : participants[0];
+    }
+    // users/{blockerUid}/blocked/{blockedUid} exists (PrivacyService.block).
+    // exists() isn't subject to the owner-only read rule on that path.
+    function hasBlocked(blockerUid, blockedUid) {
+      return exists(/databases/$(database)/documents/users/$(blockerUid)/blocked/$(blockedUid));
+    }
+    // users/{uid}.allowNewChats (Privacy & Security). Missing field or
+    // missing user doc = accepting (the default).
+    function acceptsNewChats(uid) {
+      return !exists(/databases/$(database)/documents/users/$(uid))
+        || get(/databases/$(database)/documents/users/$(uid)).data.get('allowNewChats', true) != false;
+    }
+    // A per-user marker map on a conversation (deletedAt / lastReadAt /
+    // archivedAt — `before`/`after` default to {} when the field is absent):
+    // the caller may change only their own entry, and only to the server
+    // time; when `removable`, they may also remove it (unarchive).
+    function ownMarkerOnly(before, after, removable) {
+      return after is map
+        && after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+        && (!after.diff(before).affectedKeys().hasAny([request.auth.uid])
+            || after.get(request.auth.uid, null) == request.time
+            || (removable && !(request.auth.uid in after)));
+    }
+    // ── end Inbox helpers ──────────────────────────────────────────────
+
     // Private 1:1 conversations. conversationId is deterministic — the two
     // participant uids sorted lexicographically and joined with '_' (see
     // ConversationService._conversationId in the app) — so "does a
@@ -128,26 +157,43 @@ service cloud.firestore {
             && conversationId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1])
           || (request.resource.data.participants[1] < request.resource.data.participants[0]
             && conversationId == request.resource.data.participants[1] + '_' + request.resource.data.participants[0])
-        );
+        )
+        // Inbox: a NEW conversation is refused when the other person turned
+        // off "Allow new chats from anyone" or blocked the creator. Existing
+        // conversations are never re-created, so they keep working.
+        && acceptsNewChats(otherParticipant(request.resource.data.participants))
+        && !hasBlocked(otherParticipant(request.resource.data.participants), request.auth.uid)
+        // Inbox: exactly what getOrCreateConversation writes. Per-user
+        // markers (lastReadAt/archivedAt/deletedAt) can't be seeded for the
+        // other participant at create time, and lastMessage/updatedAt stay
+        // server-maintained (null / the server time until the first message).
+        && request.resource.data.keys().hasOnly(['participants', 'participantNames', 'lastMessage', 'updatedAt'])
+        && request.resource.data.get('lastMessage', null) == null
+        && (!('updatedAt' in request.resource.data) || request.resource.data.updatedAt == request.time)
+        && request.resource.data.get('participantNames', {}) is map
+        && request.resource.data.get('participantNames', {}).keys().hasOnly(request.resource.data.participants);
 
       // lastMessage/updatedAt are server-only — maintained by the
       // notifyConversationMessage Cloud Function (Admin SDK, bypasses these
       // rules) whenever a message is sent, the same way likeCount/
       // commentCount are maintained elsewhere.
       //
-      // The one client update allowed is "delete chat for me": a
-      // participant stamps deletedAt.{theirUid} with the server time
-      // (ConversationService.deleteConversationForMe). Nothing else may
-      // change — not the other participant's entry, not any other field —
-      // so the other participant's view is never affected. No delete: the
-      // doc and its messages stay for the other participant.
+      // Client updates are per-user markers only, each limited to the
+      // caller's own entry so the other participant's view is never
+      // affected:
+      //  * deletedAt.{me}  = server time — "delete chat for me"
+      //    (ConversationService.deleteConversationForMe);
+      //  * lastReadAt.{me} = server time — inbox read marker (markRead);
+      //  * archivedAt.{me} = server time, or removed — archive/unarchive.
+      // Nothing else may change. No delete: the doc and its messages stay
+      // for the other participant.
       allow update: if request.auth != null
         && request.auth.uid in resource.data.participants
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedAt'])
-        && request.resource.data.deletedAt is map
-        && request.resource.data.deletedAt.diff(resource.data.get('deletedAt', {}))
-             .affectedKeys().hasOnly([request.auth.uid])
-        && request.resource.data.deletedAt[request.auth.uid] == request.time;
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['deletedAt', 'lastReadAt', 'archivedAt'])
+        && ownMarkerOnly(resource.data.get('deletedAt', {}), request.resource.data.get('deletedAt', {}), false)
+        && ownMarkerOnly(resource.data.get('lastReadAt', {}), request.resource.data.get('lastReadAt', {}), false)
+        && ownMarkerOnly(resource.data.get('archivedAt', {}), request.resource.data.get('archivedAt', {}), true);
 
       match /messages/{messageId} {
         allow read: if request.auth != null
@@ -162,10 +208,22 @@ service cloud.firestore {
           && request.resource.data.get('attachments', []) is list
           && request.resource.data.get('attachments', []).size() <= 10
           && (request.resource.data.text.size() > 0
-              || request.resource.data.get('attachments', []).size() > 0);
-        // No editing or deleting messages — out of scope for this feature.
+              || request.resource.data.get('attachments', []).size() > 0)
+          // Inbox: refused when the other participant blocked the sender.
+          && !hasBlocked(
+               otherParticipant(get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants),
+               request.auth.uid)
+          // Inbox: unread state compares lastMessage.createdAt (copied from
+          // here) with lastReadAt, so it must be the real server time — a
+          // future date would make the chat unread forever.
+          && request.resource.data.createdAt == request.time;
+        // No editing. The sender may delete their own message (for both
+        // participants); cleanupConversationMessage then removes its files
+        // and poll answers and repairs the conversation's lastMessage.
         allow update: if false;
-        allow delete: if false;
+        allow delete: if request.auth != null
+          && resource.data.senderId == request.auth.uid
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
 
         // A poll embedded in a chat message stores its answers here, one
         // doc per voter (doc id == their uid) — see
@@ -175,7 +233,11 @@ service cloud.firestore {
           allow read: if request.auth != null
             && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
           allow write: if request.auth != null && request.auth.uid == uid
-            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+            && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+            // Inbox: a blocked user can't answer the blocker's polls either.
+            && !hasBlocked(
+                 otherParticipant(get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants),
+                 request.auth.uid);
         }
       }
     }
@@ -188,6 +250,16 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
+
+    // ── Post groups (Feature D) ──────────────────────────────────────────
+    // Curated, ordered collections of posts ("Topic Collections" on Home),
+    // managed from the admin dashboard's Post Groups page. Same posture as
+    // categoryGroups: every signed-in user reads, only admins write.
+    match /postGroups/{groupId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    // ── end Post groups ──────────────────────────────────────────────────
 
     // Referral fields are written only by the referral Cloud Functions
     // (generateReferralCode / applyReferralCode) — no client, not even an
@@ -213,7 +285,10 @@ service cloud.firestore {
     function ownerSafeUpdate(changed) {
       return !changed.hasAny(subscriptionFields())
         && (!changed.hasAny(['isActive'])
-            || (request.resource.data.isActive == false && resource.data.get('isActive', false) == false));
+            || (request.resource.data.isActive == false && resource.data.get('isActive', false) == false))
+        // Inbox: Privacy & Security switch — owner-writable, must be a bool
+        // (the conversation create rule reads it).
+        && (!changed.hasAny(['allowNewChats']) || request.resource.data.allowNewChats is bool);
     }
 
     // A user doc can only be written by its owner (or an admin):
@@ -231,6 +306,7 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(referralFields())
         && !request.resource.data.keys().hasAny(subscriptionFields())
         && request.resource.data.get('isActive', false) == false
+        && request.resource.data.get('allowNewChats', true) is bool
         && (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
       allow update: if signedIn()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(referralFields())
@@ -241,8 +317,22 @@ service cloud.firestore {
       allow delete: if isAdmin();
       // Subcollections only — a bare {document=**} would also match the
       // user doc itself (zero segments) and undo the checks above.
+      // `blocked` is excluded here: it has its own stricter rule below.
       match /{subcollection}/{document=**} {
-        allow read, write: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow read, write: if subcollection != 'blocked'
+          && signedIn() && (request.auth.uid == uid || isAdmin());
+      }
+      // Inbox: people this user blocked (PrivacyService). Owner only — not
+      // admins, and never the blocked person, who isn't told. Rules for
+      // conversations/messages check it with exists().
+      match /blocked/{otherUid} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && otherUid != uid
+          && request.resource.data.keys().hasOnly(['name', 'blockedAt'])
+          && request.resource.data.get('name', '') is string
+          && request.resource.data.get('name', '').size() <= 200
+          && request.resource.data.blockedAt == request.time;
       }
     }
 
@@ -360,7 +450,11 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 80
         && request.resource.data.get('description', '') is string
         && request.resource.data.get('description', '').size() <= 500
-        // memberCount is server-only (updateGroupMemberCount).
+        // memberCount is server-only (updateGroupMemberCount). So are the
+        // unread-badge fields memberUids (updateGroupMemberCount) and
+        // lastActivityAt (touchGroupActivityOn*): keep them OUT of both
+        // hasOnly lists below — a client must never set its own membership
+        // or fake activity.
         && request.resource.data.keys().hasOnly([
              'subcategoryId', 'name', 'description', 'ownerId', 'ownerName',
              'photoUrl', 'photoPath', 'createdAt', 'updatedAt']);
@@ -410,12 +504,19 @@ service cloud.firestore {
         allow delete: if isGroupOwner(groupId) || isAdmin();
       }
 
+      // ── User-group unread badges (Feature C) ──
+      // The app counts a group's posts/messages with createdAt newer than
+      // when the user last opened it, so createdAt must be the server time
+      // on create and fixed afterwards (a future date = a badge that never
+      // clears).
       match /posts/{postId} {
         allow read: if isGroupMember(groupId) || isAdmin();
-        allow create: if isGroupMember(groupId) && validPost(request.resource.data);
+        allow create: if isGroupMember(groupId) && validPost(request.resource.data)
+          && request.resource.data.createdAt == request.time;
         allow update: if isGroupMember(groupId)
           && resource.data.authorId == request.auth.uid
-          && countersUntouched();
+          && countersUntouched()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']);
         allow delete: if signedIn() && (
           resource.data.authorId == request.auth.uid
           || isGroupOwner(groupId)
@@ -442,7 +543,8 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if isGroupMember(groupId) || isAdmin();
-        allow create: if isGroupMember(groupId) && validMessage(request.resource.data);
+        allow create: if isGroupMember(groupId) && validMessage(request.resource.data)
+          && request.resource.data.createdAt == request.time;
         allow update: if false;
         allow delete: if signedIn() && (
           resource.data.senderId == request.auth.uid

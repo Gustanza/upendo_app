@@ -10,6 +10,7 @@ import UsersView          from '../views/UsersView.vue'
 import PackagesView       from '../views/PackagesView.vue'
 import NotificationsView  from '../views/NotificationsView.vue'
 import CategoryGroupsView from '../views/CategoryGroupsView.vue'
+import PostGroupsView     from '../views/PostGroupsView.vue'
 import UserGroupsView     from '../views/UserGroupsView.vue'
 import WithdrawalsView    from '../views/WithdrawalsView.vue'
 import LoginView          from '../views/LoginView.vue'
@@ -31,6 +32,7 @@ const routes = [
       { path: 'packages',       component: PackagesView },
       { path: 'notifications',  component: NotificationsView },
       { path: 'category-groups', component: CategoryGroupsView },
+      { path: 'post-groups',     component: PostGroupsView },
       { path: 'user-groups',     component: UserGroupsView },
       { path: 'withdrawals',     component: WithdrawalsView },
     ],

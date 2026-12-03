@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'user_preferences.dart';
 
-/// The app's UI language. Swahili by default; the user can switch to English
+/// The app's UI language. English by default; the user can switch to Swahili
 /// or French from the Account screen, and the choice is persisted in
 /// SharedPreferences (see UserPreferences.languageCode).
 ///
@@ -14,7 +14,7 @@ class LocaleController extends ValueNotifier<Locale> {
 
   static final LocaleController instance = LocaleController._();
 
-  static const defaultLocale = Locale('sw');
+  static const defaultLocale = Locale('en');
   static const supportedLanguageCodes = ['sw', 'en', 'fr'];
 
   final UserPreferences _prefs = UserPreferences();

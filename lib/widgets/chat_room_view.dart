@@ -9,6 +9,7 @@ import '../models/poll_model.dart';
 import '../services/attachment_service.dart';
 import '../services/conversation_service.dart';
 import '../utils/display_name.dart';
+import '../utils/inbox_filters.dart';
 import '../utils/time_ago.dart';
 import 'attachment_picker.dart';
 import 'attachment_views.dart';
@@ -19,11 +20,34 @@ import 'poll_view.dart';
 /// Message list + composer for any [ChatChannel]: a private conversation
 /// (ConversationScreen), a subcategory chat room or a user group's chat.
 /// Has no Scaffold of its own so it can sit inside a tab.
+///
+/// The optional parameters are used by the 1:1 ConversationScreen only;
+/// with their defaults every other chat behaves exactly as before.
 class ChatRoomView extends StatefulWidget {
   final ChatChannel channel;
   final String? emptyText;
 
-  const ChatRoomView({super.key, required this.channel, this.emptyText});
+  /// In-chat search: when non-blank, only loaded messages whose text
+  /// contains it (case/diacritic-insensitive) are shown, with the hits
+  /// highlighted. Purely client-side over the streamed messages.
+  final String searchQuery;
+
+  /// Shown instead of the composer when set (e.g. "You blocked X —
+  /// unblock to send").
+  final Widget? composerReplacement;
+
+  /// Turns a send failure into a user-facing message; returning null (or
+  /// leaving this unset) falls back to the generic "Could not send".
+  final String? Function(Object error)? sendErrorText;
+
+  const ChatRoomView({
+    super.key,
+    required this.channel,
+    this.emptyText,
+    this.searchQuery = '',
+    this.composerReplacement,
+    this.sendErrorText,
+  });
 
   @override
   State<ChatRoomView> createState() => _ChatRoomViewState();
@@ -127,7 +151,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           _isSending = false;
           _uploadProgress = null;
         });
-        _snack(context.l10n.sendFailed('$e'));
+        _snack(widget.sendErrorText?.call(e) ?? context.l10n.sendFailed('$e'));
       }
     }
   }
@@ -174,13 +198,29 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                   child: Text(context.l10n.errorWithDetails('${snapshot.error}')),
                 );
               }
-              final messages = snapshot.data ?? [];
-              if (messages.isEmpty) {
+              final all = snapshot.data ?? [];
+              if (all.isEmpty) {
                 return Center(
                   child: Text(
                     widget.emptyText ?? context.l10n.noMessagesYet,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.grey),
+                  ),
+                );
+              }
+              final query = widget.searchQuery.trim();
+              final messages = query.isEmpty
+                  ? all
+                  : all.where((m) => searchMatches(m.text, query)).toList();
+              if (messages.isEmpty) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      context.l10n.inboxNoMessagesMatch(query),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.grey),
+                    ),
                   ),
                 );
               }
@@ -198,7 +238,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
             },
           ),
         ),
-        _buildMessageInput(),
+        widget.composerReplacement ?? _buildMessageInput(),
       ],
     );
   }
@@ -254,7 +294,17 @@ class _ChatRoomViewState extends State<ChatRoomView> {
               AttachmentsView(attachments: message.attachments, onDark: isMe),
             if (message.attachments.isNotEmpty && message.text.isNotEmpty)
               const SizedBox(height: 6),
-            if (message.text.isNotEmpty)
+            if (message.text.isNotEmpty && widget.searchQuery.trim().isNotEmpty)
+              _HighlightedText(
+                text: message.text,
+                query: widget.searchQuery,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.3,
+                  color: isMe ? Colors.white : const Color(0xFF1A1D2E),
+                ),
+              )
+            else if (message.text.isNotEmpty)
               LinkifiedText(
                 message.text,
                 style: TextStyle(
@@ -420,5 +470,38 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         ),
       ),
     );
+  }
+}
+
+/// Message text with in-chat search hits highlighted (links aren't tappable
+/// while searching; clearing the search restores LinkifiedText).
+class _HighlightedText extends StatelessWidget {
+  final String text;
+  final String query;
+  final TextStyle style;
+
+  const _HighlightedText({
+    required this.text,
+    required this.query,
+    required this.style,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ranges = searchMatchRanges(text, query);
+    final highlight = style.copyWith(
+      backgroundColor: const Color(0xFFFFE082),
+      color: const Color(0xFF1A1D2E),
+      fontWeight: FontWeight.w700,
+    );
+    final spans = <TextSpan>[];
+    var at = 0;
+    for (final (start, end) in ranges) {
+      if (start > at) spans.add(TextSpan(text: text.substring(at, start)));
+      spans.add(TextSpan(text: text.substring(start, end), style: highlight));
+      at = end;
+    }
+    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    return Text.rich(TextSpan(style: style, children: spans));
   }
 }

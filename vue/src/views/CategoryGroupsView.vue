@@ -22,7 +22,7 @@
     <div v-else class="table-card">
       <table>
         <thead>
-          <tr><th>Icon</th><th>Name</th><th>Order</th><th>Main categories</th><th></th></tr>
+          <tr><th>Icon</th><th>Name</th><th>Translations</th><th>Order</th><th>Main categories</th><th></th></tr>
         </thead>
         <tbody>
           <tr v-for="g in groups" :key="g.id">
@@ -32,6 +32,7 @@
               </div>
             </td>
             <td><strong>{{ g.name }}</strong></td>
+            <td><TranslationBadges :value="g.nameI18n" /></td>
             <td class="muted">{{ g.order ?? 0 }}</td>
             <td class="muted">
               {{ mainsIn(g.id).length }}
@@ -58,6 +59,7 @@
             <label>Name</label>
             <input v-model="form.name" class="text-input" placeholder="e.g. Faith & Family" />
           </div>
+          <TranslationFields v-model="form.nameI18n" />
           <div class="field">
             <label>Display order (lower first)</label>
             <input v-model.number="form.order" type="number" class="text-input" />
@@ -95,7 +97,7 @@
               </label>
               <p v-if="!filteredMains.length" class="hint">No main categories match.</p>
             </div>
-            <p class="hint">Ticking a category that's in another group moves it here.</p>
+            <p class="hint">Ticking a category that's in another group moves it here. Set the order of a group's main categories with “Display order” on the Categories page.</p>
           </div>
           <p v-if="saveError" class="error-banner">{{ saveError }}</p>
         </div>
@@ -132,6 +134,10 @@ import {
 } from 'firebase/firestore'
 import { db } from '../fireconfigs.js'
 import { MATERIAL_ICONS, COLOR_OPTIONS, flutterColorToCss, iconChar } from '../utils/iconData.js'
+import { emptyI18n, i18nFromDoc, i18nPayload } from '../utils/i18nFields.js'
+import { sortByDisplayOrder, sortByName } from '../utils/categoryOrder.js'
+import TranslationFields from '../components/TranslationFields.vue'
+import TranslationBadges from '../components/TranslationBadges.vue'
 import '../styles/admin-page.css'
 
 const groups      = ref([])
@@ -145,7 +151,7 @@ const saving      = ref(false)
 const saveError   = ref(null)
 const mainSearch  = ref('')
 
-const form = reactive({ name: '', order: 0, iconCode: 0xe574, colorHex: 0xFF8B2942, memberIds: new Set() })
+const form = reactive({ name: '', nameI18n: emptyI18n(), order: 0, iconCode: 0xe574, colorHex: 0xFF8B2942, memberIds: new Set() })
 
 let unsubGroups = null
 let unsubCats   = null
@@ -166,13 +172,13 @@ onMounted(() => {
 })
 onUnmounted(() => { unsubGroups?.(); unsubCats?.() })
 
-const mains = computed(() =>
-  categories.value.filter(c => !c.parentId).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-)
+// Natural name order ("2." before "10.") for the picker; a group's own
+// mains are listed in their app display order (order, then name).
+const mains = computed(() => sortByName(categories.value.filter(c => !c.parentId)))
 const groupIds = computed(() => new Set(groups.value.map(g => g.id)))
 const ungroupedCount = computed(() => mains.value.filter(c => !c.groupId || !groupIds.value.has(c.groupId)).length)
 
-function mainsIn(groupId) { return mains.value.filter(c => c.groupId === groupId) }
+function mainsIn(groupId) { return sortByDisplayOrder(mains.value.filter(c => c.groupId === groupId)) }
 function groupNameOf(id) { return groups.value.find(g => g.id === id)?.name ?? 'another group' }
 
 const filteredMains = computed(() => {
@@ -188,7 +194,7 @@ function toggleMember(id) {
 
 function openCreate() {
   editing.value = null
-  Object.assign(form, { name: '', order: groups.value.length, iconCode: 0xe574, colorHex: 0xFF8B2942, memberIds: new Set() })
+  Object.assign(form, { name: '', nameI18n: emptyI18n(), order: groups.value.length, iconCode: 0xe574, colorHex: 0xFF8B2942, memberIds: new Set() })
   saveError.value = null
   mainSearch.value = ''
   showModal.value = true
@@ -197,7 +203,7 @@ function openCreate() {
 function openEdit(g) {
   editing.value = g
   Object.assign(form, {
-    name: g.name ?? '', order: g.order ?? 0, iconCode: g.iconCode ?? 0xe574,
+    name: g.name ?? '', nameI18n: i18nFromDoc(g.nameI18n), order: g.order ?? 0, iconCode: g.iconCode ?? 0xe574,
     colorHex: g.colorHex ?? 0xFF8B2942, memberIds: new Set(mainsIn(g.id).map(c => c.id)),
   })
   saveError.value = null
@@ -228,9 +234,11 @@ async function save() {
     let groupId
     if (editing.value) {
       groupId = editing.value.id
-      await updateDoc(doc(db, 'categoryGroups', groupId), payload)
+      await updateDoc(doc(db, 'categoryGroups', groupId), { ...payload, ...i18nPayload('nameI18n', form.nameI18n, true) })
     } else {
-      const ref = await addDoc(collection(db, 'categoryGroups'), { ...payload, createdAt: serverTimestamp() })
+      const ref = await addDoc(collection(db, 'categoryGroups'), {
+        ...payload, ...i18nPayload('nameI18n', form.nameI18n, false), createdAt: serverTimestamp(),
+      })
       groupId = ref.id
     }
     // Assign ticked main categories to this group; untick → ungrouped.

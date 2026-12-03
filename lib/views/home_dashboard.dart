@@ -26,10 +26,14 @@ import '../services/notification_service.dart';
 import '../services/conversation_service.dart';
 import '../utils/category_navigation.dart';
 import '../utils/category_tree.dart';
+import '../utils/inbox_filters.dart' show countInbox, badgeLabel;
 import '../services/unread_badge_service.dart';
 import '../utils/share_app.dart';
 import '../widgets/post_stats_row.dart';
 import '../widgets/unread_badge.dart';
+import '../widgets/category_grid_tile.dart' show GroupUnreadChips;
+import '../widgets/post_group_card.dart';
+import '../utils/localized_text.dart';
 
 class HomeDashboard extends StatefulWidget {
   const HomeDashboard({super.key});
@@ -63,7 +67,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
   int _notifLastSeenMs = 0;
   Stream<List<AppNotification>>? _notifStream;
 
-  int _convLastSeenMs = 0;
   Stream<List<ConversationModel>>? _convStream;
 
   @override
@@ -94,13 +97,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
   }
 
-  Future<void> _initConversations() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _convLastSeenMs = prefs.getInt('conv_last_seen') ?? 0;
-      _convStream = ConversationService().getConversations();
-    });
+  // Inbox badge = number of unread, non-archived chats, from the per-user
+  // read markers on the conversation docs (see inbox_filters.dart).
+  void _initConversations() {
+    _convStream = ConversationService().getConversations();
   }
 
   Future<void> _checkForUpdate() async {
@@ -195,6 +195,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
               onMore: () => _switchTab(0)),
           const SizedBox(height: 14),
           _buildTopicsSlider(),
+          // Post groups (Topic Collections) — hidden when there are none.
+          PostGroupsHomeSection(
+            headerBuilder: (title, onMore) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 28),
+                _buildSectionHeader(title, onMore: onMore),
+                const SizedBox(height: 14),
+              ],
+            ),
+          ),
           const SizedBox(height: 110),
         ],
       ),
@@ -371,24 +382,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       stream: _convStream,
                       builder: (context, snapshot) {
                         final myUid = FirebaseAuth.instance.currentUser?.uid;
-                        final hasUnread = (snapshot.data ?? []).any((c) =>
-                            c.lastMessageSenderId != null &&
-                            c.lastMessageSenderId != myUid &&
-                            (c.updatedAt?.millisecondsSinceEpoch ?? 0) > _convLastSeenMs);
+                        final unreadChats = myUid == null
+                            ? 0
+                            : countInbox(snapshot.data ?? const [], myUid).unread;
                         return GestureDetector(
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ConversationsScreen(),
-                              ),
-                            );
-                            final prefs = await SharedPreferences.getInstance();
-                            if (mounted) {
-                              setState(() => _convLastSeenMs =
-                                  prefs.getInt('conv_last_seen') ?? 0);
-                            }
-                          },
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const ConversationsScreen(),
+                            ),
+                          ),
                           child: Stack(
                             clipBehavior: Clip.none,
                             children: [
@@ -409,19 +412,31 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                   size: 22,
                                 ),
                               ),
-                              if (hasUnread)
+                              if (unreadChats > 0)
                                 Positioned(
-                                  top: -2,
-                                  right: -2,
+                                  top: -6,
+                                  right: -6,
                                   child: Container(
-                                    width: 10,
-                                    height: 10,
+                                    constraints: const BoxConstraints(
+                                        minWidth: 18, minHeight: 18),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 4),
+                                    alignment: Alignment.center,
                                     decoration: BoxDecoration(
                                       color: Colors.red,
-                                      shape: BoxShape.circle,
+                                      borderRadius: BorderRadius.circular(9),
                                       border: Border.all(
                                         color: Colors.white,
                                         width: 1.5,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      badgeLabel(unreadChats),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.1,
                                       ),
                                     ),
                                   ),
@@ -568,7 +583,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
         }
 
         final tree = snapshot.data!;
-        final itemCount = tree.groups.length + tree.ungroupedMains.length;
+        final groups = tree.groupsFor(context.contentLanguageCode);
+        final itemCount = groups.length + tree.ungroupedMains.length;
 
         if (itemCount == 0) {
           return SizedBox(
@@ -589,11 +605,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 onPageChanged: (index) =>
                     setState(() => _currentSomoPage = index),
                 itemBuilder: (context, index) {
-                  if (index < tree.groups.length) {
-                    final group = tree.groups[index];
+                  if (index < groups.length) {
+                    final group = groups[index];
                     return _buildSomoGroupCard(group, tree.mainsIn(group.id).length);
                   }
-                  final category = tree.ungroupedMains[index - tree.groups.length];
+                  final category = tree.ungroupedMains[index - groups.length];
                   return _buildSomoCategoryCard(
                     category,
                     hasChildren: tree.hasChildren(category),
@@ -667,16 +683,26 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 left: 20,
                 right: 20,
                 bottom: 20,
-                child: Text(
-                  group.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                    height: 1.2,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Unread counts: mains · subcategories · user groups
+                    // (hidden when all read).
+                    GroupUnreadChips(groupId: group.id, accent: group.color),
+                    const SizedBox(height: 8),
+                    Text(
+                      group.displayNameIn(context.contentLanguageCode),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -787,7 +813,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      category.name,
+                      category.displayNameIn(context.contentLanguageCode),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

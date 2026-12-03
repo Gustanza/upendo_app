@@ -3,6 +3,7 @@ import '../l10n/l10n.dart';
 import '../services/category_service.dart';
 import '../utils/category_navigation.dart';
 import '../utils/category_tree.dart';
+import '../utils/localized_text.dart';
 import '../widgets/category_grid_tile.dart';
 
 class ExploreFragment extends StatefulWidget {
@@ -97,7 +98,12 @@ class _ExploreFragmentState extends State<ExploreFragment> {
               }
 
               final tree = snapshot.data!;
-              if (!tree.hasGroups && tree.ungroupedMains.isEmpty) {
+              // Sorted in the same language the tiles are labelled in
+              // (groups by order; mains by order, then natural name).
+              final lang = context.contentLanguageCode;
+              final groups = tree.groupsFor(lang);
+              final ungroupedMains = tree.ungroupedMainsIn(lang);
+              if (!tree.hasGroups && ungroupedMains.isEmpty) {
                 return Center(child: Text(context.l10n.noCategoriesNow));
               }
 
@@ -109,9 +115,9 @@ class _ExploreFragmentState extends State<ExploreFragment> {
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                       sliver: SliverGrid.builder(
                         gridDelegate: _gridDelegate,
-                        itemCount: tree.groups.length,
+                        itemCount: groups.length,
                         itemBuilder: (context, index) {
-                          final group = tree.groups[index];
+                          final group = groups[index];
                           return CategoryGroupTile(
                             group: group,
                             mainCount: tree.mainsIn(group.id).length,
@@ -120,16 +126,16 @@ class _ExploreFragmentState extends State<ExploreFragment> {
                         },
                       ),
                     ),
-                    if (tree.ungroupedMains.isNotEmpty)
+                    if (ungroupedMains.isNotEmpty)
                       _sectionHeader(context.l10n.otherCategoriesTitle),
                   ],
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(20, tree.hasGroups ? 0 : 20, 20, 110),
                     sliver: SliverGrid.builder(
                       gridDelegate: _gridDelegate,
-                      itemCount: tree.ungroupedMains.length,
+                      itemCount: ungroupedMains.length,
                       itemBuilder: (context, index) {
-                        final category = tree.ungroupedMains[index];
+                        final category = ungroupedMains[index];
                         return CategoryGridTile(
                           category: category,
                           onTap: () => openCategory(

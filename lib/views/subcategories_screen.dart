@@ -6,9 +6,14 @@ import '../services/category_service.dart';
 import '../utils/category_navigation.dart';
 import '../utils/category_tree.dart';
 import '../widgets/category_grid_tile.dart';
+import '../utils/localized_text.dart';
+import 'category_posts_screen.dart';
 
 // Shown when a main category has one or more children (one level of
 // nesting below main — see openCategory in category_navigation.dart).
+// Posts the admin assigned to the main category itself are shown under a
+// "Topics" tab next to its subcategories — otherwise they'd be reachable
+// from nowhere in the app.
 class SubcategoriesScreen extends StatelessWidget {
   final Category parent;
 
@@ -17,9 +22,13 @@ class SubcategoriesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CategoryListScreen(
-      title: parent.name,
+      title: parent.displayNameIn(context.contentLanguageCode),
       subtitle: context.l10n.chooseSubcategory,
-      select: (tree, all) => all.where((c) => c.parentId == parent.id).toList(),
+      // Display order: admin `order` first, then natural name
+      // (category_order.dart).
+      select: (context, tree) =>
+          tree.childrenOf(parent.id, languageCode: context.contentLanguageCode),
+      topicsOf: parent,
     );
   }
 }
@@ -35,9 +44,12 @@ class CategoryGroupScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CategoryListScreen(
-      title: group.name,
+      title: group.displayNameIn(context.contentLanguageCode),
       subtitle: context.l10n.chooseCategory,
-      select: (tree, all) => tree.mainsIn(group.id),
+      select: (context, tree) =>
+          tree.mainsIn(group.id, languageCode: context.contentLanguageCode),
+      // Unread counts of the group: mains · subcategories · user groups.
+      headerExtra: GroupUnreadChips(groupId: group.id),
     );
   }
 }
@@ -50,20 +62,63 @@ class CategoryGroupScreen extends StatelessWidget {
 class CategoryListScreen extends StatelessWidget {
   final String title;
   final String subtitle;
-  final List<Category> Function(CategoryTree tree, List<Category> all) select;
+  /// The categories to show, already in display order.
+  final List<Category> Function(BuildContext context, CategoryTree tree) select;
+
+  /// When set, the screen gets two tabs: this category's own posts
+  /// ("Topics") and the category grid.
+  final Category? topicsOf;
+
+  /// Optional widget under the header's subtitle (e.g. unread chips).
+  final Widget? headerExtra;
 
   const CategoryListScreen({
     super.key,
     required this.title,
     required this.subtitle,
     required this.select,
+    this.topicsOf,
+    this.headerExtra,
   });
 
   @override
   Widget build(BuildContext context) {
     final categoryService = CategoryService();
 
-    return Scaffold(
+    final Widget grid = _CategoryTreeBuilder(
+      service: categoryService,
+      builder: (context, tree) {
+        final items = select(context, tree);
+
+        if (items.isEmpty) {
+          return Center(child: Text(context.l10n.noCategoriesNow));
+        }
+
+        return GridView.builder(
+          padding: const EdgeInsets.all(20),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 15,
+            mainAxisSpacing: 25,
+            childAspectRatio: 0.8,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) {
+            final category = items[index];
+            return CategoryGridTile(
+              category: category,
+              onTap: () => openCategory(
+                context,
+                category,
+                hasChildren: tree.hasChildren(category),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    final screen = Scaffold(
       backgroundColor: Colors.white,
       body: Column(
         children: [
@@ -109,61 +164,68 @@ class CategoryListScreen extends StatelessWidget {
                     height: 1.1,
                   ),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 14, color: Colors.white70),
-                ),
+                // The tabs explain this screen when it has them.
+                if (topicsOf == null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 14, color: Colors.white70),
+                  ),
+                ],
+                if (headerExtra != null) ...[
+                  const SizedBox(height: 12),
+                  headerExtra!,
+                ],
+                if (topicsOf != null) ...[
+                  const SizedBox(height: 12),
+                  TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    labelColor: Colors.white,
+                    unselectedLabelColor: Colors.white70,
+                    indicatorColor: Colors.white,
+                    dividerColor: Colors.transparent,
+                    tabs: [
+                      Tab(
+                        icon: const Icon(Icons.menu_book_rounded, size: 20),
+                        text: context.l10n.tabTopics,
+                      ),
+                      Tab(
+                        icon: const Icon(Icons.grid_view_rounded, size: 20),
+                        text: context.l10n.tabSubcategories,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
 
-          // Grid
+          // Grid (or Topics | Grid tabs)
           Expanded(
-            child: _CategoryTreeBuilder(
-              service: categoryService,
-              builder: (context, tree, all) {
-                final items = select(tree, all);
-
-                if (items.isEmpty) {
-                  return Center(child: Text(context.l10n.noCategoriesNow));
-                }
-
-                return GridView.builder(
-                  padding: const EdgeInsets.all(20),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 15,
-                    mainAxisSpacing: 25,
-                    childAspectRatio: 0.8,
+            child: topicsOf == null
+                ? grid
+                : TabBarView(
+                    children: [
+                      CategoryPostsScreen(category: topicsOf!, embedded: true),
+                      grid,
+                    ],
                   ),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final category = items[index];
-                    return CategoryGridTile(
-                      category: category,
-                      onTap: () => openCategory(
-                        context,
-                        category,
-                        hasChildren: tree.hasChildren(category),
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
           ),
         ],
       ),
     );
+    return topicsOf == null
+        ? screen
+        : DefaultTabController(length: 2, child: screen);
   }
 }
 
-/// Subscribes to categories + groups once and hands the built tree (and the
-/// flat list) to [builder]. Loading/error states match the old grids.
+/// Subscribes to categories + groups once and hands the built tree to
+/// [builder]. Loading/error states match the old grids.
 class _CategoryTreeBuilder extends StatefulWidget {
   final CategoryService service;
-  final Widget Function(BuildContext, CategoryTree, List<Category>) builder;
+  final Widget Function(BuildContext, CategoryTree) builder;
 
   const _CategoryTreeBuilder({required this.service, required this.builder});
 
@@ -188,7 +250,7 @@ class _CategoryTreeBuilderState extends State<_CategoryTreeBuilder> {
           return const Center(child: CircularProgressIndicator());
         }
         final tree = snapshot.data!;
-        return widget.builder(context, tree, tree.all);
+        return widget.builder(context, tree);
       },
     );
   }

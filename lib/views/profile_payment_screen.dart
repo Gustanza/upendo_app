@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:upendo_app/l10n/l10n.dart';
 import 'package:upendo_app/utils/contact_actions.dart';
+import 'package:upendo_app/utils/localized_text.dart';
 import 'package:upendo_app/views/home_dashboard.dart';
 
 enum _PaymentState { loading, selectPackage, enterPhone, initiating, waiting, failed }
@@ -719,8 +720,11 @@ class _ProfilePaymentScreenState extends State<ProfilePaymentScreen> {
     final price    = (pkg['price'] as num?)?.toStringAsFixed(0) ?? '0';
     final currency = (pkg['currency'] as String?) ?? 'TZS';
     final days     = (pkg['durationDays'] as num?)?.toInt() ?? 30;
-    final name     = (pkg['name'] as String?) ?? '';
-    final desc     = (pkg['description'] as String?) ?? '';
+    // Localized here (not when loading) so a language switch re-renders
+    // the admin's translations; base name/description are the fallback.
+    final lang     = context.contentLanguageCode;
+    final name     = localizedText(pkg['nameI18n'], (pkg['name'] as String?) ?? '', languageCode: lang);
+    final desc     = localizedText(pkg['descriptionI18n'], (pkg['description'] as String?) ?? '', languageCode: lang);
 
     return GestureDetector(
       onTap: () => setState(() => _selectedPackageId = pkg['id'] as String),

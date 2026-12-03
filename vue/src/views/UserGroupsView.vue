@@ -112,10 +112,16 @@
   </div>
 </template>
 
+<script>
+// Module scope (shared by every mount of this view): see backfillUserGroupMeta.
+let backfillStarted = false
+</script>
+
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { collection, onSnapshot, doc, deleteDoc, query, orderBy, limit } from 'firebase/firestore'
-import { db } from '../fireconfigs.js'
+import { httpsCallable } from 'firebase/functions'
+import { db, functions } from '../fireconfigs.js'
 import '../styles/admin-page.css'
 
 const groups       = ref([])
@@ -135,7 +141,27 @@ const busy         = ref(false)
 let unsubs = []
 let detailUnsubs = []
 
+// Fills the server-only memberUids/lastActivityAt fields (used by the app's
+// unread badges) on groups created before those were maintained. Idempotent
+// and admin-only; run once per dashboard load (flag in the module-scope
+// <script> below), in the background — the page never waits for it, and a
+// failure (e.g. function not deployed yet) is only logged. After its first
+// clean run the function only reads a marker doc and returns (skipped).
+function backfillUserGroupMeta() {
+  if (backfillStarted) return
+  backfillStarted = true
+  httpsCallable(functions, 'backfillUserGroupMeta')()
+    .then(res => {
+      if (res.data?.updated || res.data?.failed) console.info('backfillUserGroupMeta', res.data)
+    })
+    .catch(err => {
+      backfillStarted = false // allow a retry on the next visit
+      console.error('backfillUserGroupMeta failed', err)
+    })
+}
+
 onMounted(() => {
+  backfillUserGroupMeta()
   unsubs.push(onSnapshot(collection(db, 'userGroups'), snap => {
     groups.value = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))

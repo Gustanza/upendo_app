@@ -27,6 +27,12 @@ class ConversationService {
   // participants opening the thread at the same instant) — an acceptable
   // tradeoff here since the two writes would be near-identical anyway, and
   // a transaction felt like more machinery than a 1:1 conversation needs.
+  //
+  // Throws [ChatNotAllowedException] when a NEW conversation is refused:
+  // the other person turned off "Allow new chats from anyone" or blocked
+  // the current user (firestore.rules enforces both on create; the
+  // allowNewChats pre-check only gives a quicker answer). An existing
+  // conversation always opens — blocking is shown inside the chat.
   Future<String> getOrCreateConversation({
     required String otherUid,
     required String otherName,
@@ -36,23 +42,65 @@ class ConversationService {
     final ref = _conversations.doc(conversationId);
     final snap = await ref.get();
     if (!snap.exists) {
+      final otherDoc = await _db.collection('users').doc(otherUid).get();
+      if (otherDoc.data()?['allowNewChats'] == false) {
+        throw const ChatNotAllowedException();
+      }
       final myDoc = await _db.collection('users').doc(uid).get();
       final myName = (myDoc.data()?['fullName'] as String?) ?? '';
-      await ref.set({
-        'participants': [uid, otherUid]..sort(),
-        'participantNames': {uid: myName, otherUid: otherName},
-        'lastMessage': null,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      try {
+        await ref.set({
+          'participants': [uid, otherUid]..sort(),
+          'participantNames': {uid: myName, otherUid: otherName},
+          'lastMessage': null,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } on FirebaseException catch (e) {
+        // The blocked-by check can't be done client-side (the blocked list
+        // is private to its owner), so a rules rejection is how we learn.
+        if (isPermissionDenied(e)) throw const ChatNotAllowedException();
+        rethrow;
+      }
     }
     return conversationId;
+  }
+
+  /// Live conversation doc (read marker, archive state, participants) for
+  /// ConversationScreen; null while it doesn't exist.
+  Stream<ConversationModel?> watchConversation(String conversationId) =>
+      _conversations.doc(conversationId).snapshots().map(
+            (s) => s.exists ? ConversationModel.fromFirestore(s) : null,
+          );
+
+  /// Inbox read marker: stamps lastReadAt.{me} with the server time.
+  /// firestore.rules lets a participant set exactly their own entry, and
+  /// only to request.time.
+  Future<void> markRead(String conversationId) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return _conversations.doc(conversationId).update({
+      'lastReadAt.$uid': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Archives (archivedAt.{me} = server time) or unarchives (key removed)
+  /// the conversation for the signed-in user only.
+  Future<void> setArchived(String conversationId, bool archived) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    return _conversations.doc(conversationId).update({
+      'archivedAt.$uid':
+          archived ? FieldValue.serverTimestamp() : FieldValue.delete(),
+    });
   }
 
   // Unpaginated: a user's own conversation list is bounded by how many
   // people they've messaged, not a global feed — same tradeoff as
   // PostInteractionService.getComments. Conversations this user deleted
-  // "for me" are dropped until a newer message brings them back.
-  Stream<List<ConversationModel>> getConversations() {
+  // "for me" are dropped until a newer message brings them back — unless
+  // [includeDeletedForMe] (Contacts: deleting a chat doesn't remove the
+  // person, who must stay reachable there, e.g. to block them).
+  Stream<List<ConversationModel>> getConversations({
+    bool includeDeletedForMe = false,
+  }) {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return Stream.value(const []);
     return _conversations
@@ -61,7 +109,7 @@ class ConversationService {
         .snapshots()
         .map((snap) => snap.docs
             .map((d) => ConversationModel.fromFirestore(d))
-            .where((c) => c.isVisibleTo(uid))
+            .where((c) => includeDeletedForMe || c.isVisibleTo(uid))
             .toList());
   }
 
@@ -176,3 +224,22 @@ class ConversationService {
   Future<void> deleteMessage(ChatChannel channel, String messageId) =>
       _db.collection(channel.messagesPath).doc(messageId).delete();
 }
+
+/// Starting a new conversation was refused: the other person doesn't accept
+/// new chats or has blocked the current user. Deliberately one case — the
+/// UI must not reveal which (a blocked person isn't told they're blocked).
+class ChatNotAllowedException implements Exception {
+  const ChatNotAllowedException();
+
+  @override
+  String toString() => 'ChatNotAllowedException';
+}
+
+/// A Firestore write or Storage upload rejected by security rules — for
+/// chats, typically a block (see firestore.rules' conversations section;
+/// storage.rules refuses a blocked sender's attachments before the message
+/// is even written, with Storage's code 'unauthorized').
+bool isPermissionDenied(Object error) =>
+    error is FirebaseException &&
+    (error.code == 'permission-denied' ||
+        (error.plugin == 'firebase_storage' && error.code == 'unauthorized'));

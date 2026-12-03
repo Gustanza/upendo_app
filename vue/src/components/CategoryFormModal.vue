@@ -17,6 +17,8 @@
           <input v-model="form.name" type="text" placeholder="e.g. Health & Wellness" class="text-input" />
         </div>
 
+        <TranslationFields v-model="form.nameI18n" />
+
         <!-- Icon preview -->
         <div class="field">
           <label>Icon</label>
@@ -66,6 +68,25 @@
           </select>
           <p class="field-hint">
             Groups are the top level in the app: group → main categories → subcategories.
+          </p>
+        </div>
+
+        <!-- Display order -->
+        <div class="field">
+          <label>Display order</label>
+          <input
+            v-model="form.order"
+            type="number"
+            step="1"
+            placeholder="Empty = no fixed position"
+            class="text-input"
+            :class="{ 'input-error': orderInvalid }"
+          />
+          <span v-if="orderInvalid" class="field-error">Enter a whole number, or leave it empty.</span>
+          <p class="field-hint">
+            Lower numbers come first {{ form.parentId ? 'among the subcategories of its parent' : 'among the main categories of its group' }}.
+            Categories without an order follow, sorted by name ("2." before "10.").
+            You can also use “Reorder” on the Categories page.
           </p>
         </div>
 
@@ -162,6 +183,9 @@ import { ref, computed, reactive } from 'vue'
 import { collection, addDoc, doc, updateDoc, serverTimestamp, deleteField, query, where, limit, getDocs } from 'firebase/firestore'
 import { db } from '../fireconfigs.js'
 import { MATERIAL_ICONS, COLOR_OPTIONS, flutterColorToCss, iconChar } from '../utils/iconData.js'
+import { i18nFromDoc, i18nPayload } from '../utils/i18nFields.js'
+import { orderOf, parseOrderInput, hierarchicalCategoryList } from '../utils/categoryOrder.js'
+import TranslationFields from './TranslationFields.vue'
 
 const props = defineProps({
   category:   { type: Object, default: null },
@@ -179,11 +203,14 @@ const wasProtected = computed(() => !!props.category?.isProtected)
 
 const form = reactive({
   name:            props.category?.name      ?? '',
+  nameI18n:        i18nFromDoc(props.category?.nameI18n),
   iconCode:        props.category?.iconCode  ?? 0xe574,
   colorHex:        props.category?.colorHex  ?? 0xFF1565C0,
   isProtected:     props.category?.isProtected ?? false,
   parentId:        props.category?.parentId  ?? null,
   groupId:         props.category?.groupId   ?? null,
+  // String for the input; '' = no order (see parseOrderInput).
+  order:           orderOf(props.category) ?? '',
   password:        '',
   confirmPassword: '',
 })
@@ -200,8 +227,12 @@ const editingHasChildren = computed(() =>
 // disqualify it — that's the normal, expected shape of nesting (e.g. the
 // same parent needs to stay selectable while adding several children to it
 // one at a time).
+// Listed group by group in display order, like the app.
 const parentOptions = computed(() =>
-  props.categories.filter(c => !c.parentId && c.id !== props.category?.id)
+  hierarchicalCategoryList(
+    props.categories.filter(c => !c.parentId && c.id !== props.category?.id),
+    props.groups,
+  )
 )
 
 const iconSearch  = ref('')
@@ -221,8 +252,11 @@ const passwordRequired = computed(() =>
   form.isProtected && (!isEdit.value || !wasProtected.value)
 )
 
+const orderInvalid = computed(() => Number.isNaN(parseOrderInput(form.order)))
+
 const canSave = computed(() => {
   if (!form.name.trim() || saving.value) return false
+  if (orderInvalid.value) return false
   if (passwordRequired.value && !form.password) return false
   if (form.password && form.password !== form.confirmPassword) return false
   return true
@@ -267,6 +301,7 @@ async function save() {
       colorHex:  form.colorHex,
       isProtected: form.isProtected,
       parentId,
+      ...i18nPayload('nameI18n', form.nameI18n, isEdit.value),
       updatedAt: serverTimestamp(),
     }
 
@@ -277,6 +312,15 @@ async function save() {
       payload.groupId = groupId
     } else if (isEdit.value) {
       payload.groupId = deleteField()
+    }
+
+    // Display order: empty → no `order` field (removed on update, omitted
+    // on create), so the category sorts after the ordered ones by name.
+    const order = parseOrderInput(form.order)
+    if (order !== null) {
+      payload.order = order
+    } else if (isEdit.value) {
+      payload.order = deleteField()
     }
 
     if (form.isProtected && form.password) {

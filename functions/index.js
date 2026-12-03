@@ -30,7 +30,7 @@ const {
   notifyThreadReply,
   notifyThreadLike,
 }                                         = require('./interactions/activityNotifications');
-const { notifyConversationMessage }      = require('./interactions/messageNotifications');
+const { notifyConversationMessage, cleanupConversationMessage } = require('./interactions/messageNotifications');
 const scopedFeeds                        = require('./interactions/scopedFeeds');
 const { generateReferralCode, applyReferralCode } = require('./referrals/index');
 const { requestWithdrawal, adminResolveWithdrawal } = require('./wallet/withdrawals');
@@ -53,6 +53,7 @@ exports.notifyThreadPostCreated        = notifyThreadPostCreated;
 exports.notifyThreadReply              = notifyThreadReply;
 exports.notifyThreadLike               = notifyThreadLike;
 exports.notifyConversationMessage      = notifyConversationMessage;
+exports.cleanupConversationMessage     = cleanupConversationMessage;
 
 // Subcategory feeds/chat rooms and user groups (counters + cleanup).
 exports.updateSubcategoryReplyCount    = scopedFeeds.updateSubcategoryReplyCount;
@@ -65,6 +66,13 @@ exports.cleanupGroupPost               = scopedFeeds.cleanupGroupPost;
 exports.cleanupSubcategoryMessage      = scopedFeeds.cleanupSubcategoryMessage;
 exports.cleanupGroupMessage            = scopedFeeds.cleanupGroupMessage;
 exports.cleanupUserGroup               = scopedFeeds.cleanupUserGroup;
+// User group unread badges: server-only memberUids / lastActivityAt
+// (updateGroupMemberCount above also maintains memberUids).
+exports.touchGroupActivityOnPost       = scopedFeeds.touchGroupActivityOnPost;
+exports.touchGroupActivityOnMessage    = scopedFeeds.touchGroupActivityOnMessage;
+exports.backfillUserGroupMeta          = require('./interactions/userGroupMeta').backfillUserGroupMeta;
+// Post groups: a deleted post is removed from every group listing it.
+exports.removeDeletedPostFromPostGroups = require('./interactions/postGroupCleanup').removeDeletedPostFromPostGroups;
 
 // Referral codes + wallet (balances are written only by these functions).
 exports.generateReferralCode           = generateReferralCode;

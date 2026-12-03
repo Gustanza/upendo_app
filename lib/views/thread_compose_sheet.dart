@@ -131,7 +131,20 @@ class _ThreadComposeSheetState extends State<ThreadComposeSheet> {
           _isPosting = false;
           _uploadProgress = null;
         });
-        _snack(l10n.sendFailed('$e'));
+        // A dialog, not a snackbar: a snackbar would sit behind this sheet
+        // and the user would never see why the post failed.
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            content: Text(l10n.sendFailed('$e')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+              ),
+            ],
+          ),
+        );
       }
     }
   }

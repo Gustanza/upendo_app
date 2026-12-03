@@ -23,8 +23,10 @@
           <tr>
             <th>Icon</th>
             <th>Name</th>
+            <th>Translations</th>
             <th>Parent</th>
             <th>Group</th>
+            <th>Order</th>
             <th>Color</th>
             <th></th>
           </tr>
@@ -40,8 +42,10 @@
               {{ cat.name }}
               <span v-if="cat.isProtected" class="lock-badge mi" title="Password protected">lock</span>
             </td>
+            <td><TranslationBadges :value="cat.nameI18n" /></td>
             <td class="cat-parent">{{ parentName(cat) }}</td>
             <td class="cat-parent">{{ groupName(cat) }}</td>
+            <td class="cat-parent">{{ orderOf(cat) ?? '—' }}</td>
             <td>
               <span class="color-dot" :style="{ background: cssColor(cat.colorHex) }"></span>
             </td>
@@ -77,6 +81,63 @@
           <button class="page-btn" :disabled="currentPage === totalPages" @click="currentPage++">Next ›</button>
         </div>
       </div>
+    </div>
+
+    <!-- Display order of one list (mains of a group / ungrouped mains /
+         subcategories of a main) — what the app shows, in the same order. -->
+    <div v-if="!loading && categories.length" class="reorder-card">
+      <div class="reorder-head">
+        <div>
+          <h3>Display order</h3>
+          <p class="subtitle">
+            Pick a list, arrange it with the arrows, then save — stored as 10, 20, 30…
+            Items without an order come after ordered ones, sorted by name ("2." before "10.").
+          </p>
+        </div>
+        <select v-model="reorderKey" class="reorder-select">
+          <option value="">Choose a list to reorder…</option>
+          <optgroup v-if="groups.length" label="Main categories of a group">
+            <option v-for="g in groups" :key="g.id" :value="`g:${g.id}`">
+              {{ g.name }} ({{ mainsOfGroup(g.id).length }})
+            </option>
+          </optgroup>
+          <option value="u">Main categories without a group ({{ ungroupedMains.length }})</option>
+          <optgroup v-if="mainsWithChildren.length" label="Subcategories of">
+            <option v-for="m in mainsWithChildren" :key="m.id" :value="`c:${m.id}`">
+              {{ m.name }} ({{ childrenOf(m).length }})
+            </option>
+          </optgroup>
+        </select>
+      </div>
+
+      <template v-if="reorderKey">
+        <p v-if="!reorderList.length" class="reorder-empty">Nothing in this list.</p>
+        <ol v-else class="reorder-list">
+          <li v-for="(c, i) in reorderList" :key="c.id" class="reorder-row">
+            <span class="reorder-pos">{{ i + 1 }}</span>
+            <span class="icon-badge small" :style="{ background: cssColor(c.colorHex) }">
+              <span class="mi">{{ iconChar(c.iconCode) }}</span>
+            </span>
+            <span class="reorder-name">{{ c.name }}</span>
+            <span class="reorder-order" title="Stored order">{{ orderOf(c) ?? '—' }}</span>
+            <button class="arrow-btn" type="button" :disabled="i === 0 || savingOrder" title="Move up" @click="move(i, -1)">
+              <span class="mi">arrow_upward</span>
+            </button>
+            <button class="arrow-btn" type="button" :disabled="i === reorderList.length - 1 || savingOrder" title="Move down" @click="move(i, 1)">
+              <span class="mi">arrow_downward</span>
+            </button>
+          </li>
+        </ol>
+        <div class="reorder-actions">
+          <span v-if="reorderError" class="reorder-error">{{ reorderError }}</span>
+          <span v-else-if="reorderSaved" class="reorder-saved">Order saved.</span>
+          <span v-else-if="draftIds" class="reorder-hint">Unsaved changes</span>
+          <button class="btn-cancel" :disabled="!draftIds || savingOrder" @click="resetDraft">Reset</button>
+          <button class="btn-primary" :disabled="!pendingOrderUpdates.length || savingOrder" @click="saveOrder">
+            {{ savingOrder ? 'Saving…' : 'Save order' }}
+          </button>
+        </div>
+      </template>
     </div>
 
     <!-- Delete confirmation -->
@@ -120,10 +181,14 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { collection, onSnapshot, deleteDoc, doc } from 'firebase/firestore'
+import { collection, onSnapshot, deleteDoc, doc, writeBatch, serverTimestamp } from 'firebase/firestore'
 import { db } from '../fireconfigs.js'
 import { flutterColorToCss, iconChar } from '../utils/iconData.js'
+import {
+  orderOf, sortByDisplayOrder, moveItem, orderUpdates, applyDraftOrder, hierarchicalCategoryList,
+} from '../utils/categoryOrder.js'
 import CategoryFormModal from '../components/CategoryFormModal.vue'
+import TranslationBadges from '../components/TranslationBadges.vue'
 
 const PAGE_SIZE       = 5
 const categories      = ref([])
@@ -135,9 +200,12 @@ const editingCategory = ref(null)
 const deleteTarget    = ref(null)
 const deleting        = ref(false)
 
-const totalPages = computed(() => Math.max(1, Math.ceil(categories.value.length / PAGE_SIZE)))
+// The table lists categories as the app does: group by group, each main
+// followed by its subcategories, in display order (not Firestore order).
+const sortedCategories = computed(() => hierarchicalCategoryList(categories.value, groups.value))
+const totalPages = computed(() => Math.max(1, Math.ceil(sortedCategories.value.length / PAGE_SIZE)))
 const paginated  = computed(() =>
-  categories.value.slice((currentPage.value - 1) * PAGE_SIZE, currentPage.value * PAGE_SIZE)
+  sortedCategories.value.slice((currentPage.value - 1) * PAGE_SIZE, currentPage.value * PAGE_SIZE)
 )
 
 // If a deletion shrinks totalPages below currentPage, clamp back
@@ -227,6 +295,76 @@ async function doDelete() {
 
 function onSaved() {
   showModal.value = false
+}
+
+// ── Display order ──────────────────────────────────────────────────────
+// reorderKey: 'g:<groupId>' (mains of a group), 'u' (ungrouped mains) or
+// 'c:<mainId>' (subcategories of a main). While arranging, draftIds holds
+// the new order; the live onSnapshot list keeps flowing in underneath, so
+// a category added/removed meanwhile is merged in (applyDraftOrder).
+const reorderKey   = ref('')
+const draftIds     = ref(null)
+const savingOrder  = ref(false)
+const reorderError = ref(null)
+const reorderSaved = ref(false)
+
+const groupIds = computed(() => new Set(groups.value.map(g => g.id)))
+const mains = computed(() => categories.value.filter(c => !c.parentId))
+function mainsOfGroup(groupId) { return mains.value.filter(c => c.groupId === groupId) }
+const ungroupedMains = computed(() =>
+  mains.value.filter(c => !c.groupId || !groupIds.value.has(c.groupId))
+)
+const mainsWithChildren = computed(() =>
+  sortByDisplayOrder(mains.value.filter(m => childrenOf(m).length))
+)
+
+const reorderSource = computed(() => {
+  const key = reorderKey.value
+  if (key === 'u') return ungroupedMains.value
+  if (key.startsWith('g:')) return mainsOfGroup(key.slice(2))
+  if (key.startsWith('c:')) return categories.value.filter(c => c.parentId === key.slice(2))
+  return []
+})
+const reorderList = computed(() => applyDraftOrder(sortByDisplayOrder(reorderSource.value), draftIds.value))
+// Saving also "freezes" a list that has no orders yet (as currently shown).
+const pendingOrderUpdates = computed(() => orderUpdates(reorderList.value))
+
+watch(reorderKey, () => resetDraft())
+
+function resetDraft() {
+  draftIds.value = null
+  reorderError.value = null
+  reorderSaved.value = false
+}
+
+function move(index, delta) {
+  draftIds.value = moveItem(reorderList.value, index, delta).map(c => c.id)
+  reorderSaved.value = false
+  reorderError.value = null
+}
+
+async function saveOrder() {
+  const updates = pendingOrderUpdates.value
+  if (!updates.length) return
+  savingOrder.value = true
+  reorderError.value = null
+  try {
+    // update() only touches `order`/`updatedAt` (never nameI18n etc.);
+    // a batch holds at most 500 writes.
+    for (let i = 0; i < updates.length; i += 450) {
+      const batch = writeBatch(db)
+      for (const u of updates.slice(i, i + 450)) {
+        batch.update(doc(db, 'categories', u.id), { order: u.order, updatedAt: serverTimestamp() })
+      }
+      await batch.commit()
+    }
+    draftIds.value = null
+    reorderSaved.value = true
+  } catch (e) {
+    reorderError.value = `Couldn't save the order: ${e.message || e}`
+  } finally {
+    savingOrder.value = false
+  }
 }
 </script>
 
@@ -400,6 +538,75 @@ function onSaved() {
 }
 .page-btn:hover:not(:disabled) { border-color: #8b2942; color: #8b2942; }
 .page-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* ── Display order ── */
+.reorder-card {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid #e8eaf0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.reorder-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.reorder-head h3 { margin: 0; font-size: 15px; color: #1a1d2e; }
+.reorder-head .subtitle { max-width: 560px; }
+.reorder-select {
+  min-width: 260px;
+  padding: 9px 12px;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  background: #fff;
+  color: #1a1d2e;
+  outline: none;
+}
+.reorder-select:focus { border-color: #8b2942; }
+.reorder-empty { margin: 0; font-size: 13px; color: #9ca3af; }
+.reorder-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid #f3f4f6;
+  border-radius: 10px;
+}
+.reorder-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f3f4f6;
+}
+.reorder-row:last-child { border-bottom: none; }
+.reorder-pos { width: 24px; text-align: right; font-size: 12px; color: #9ca3af; font-weight: 600; }
+.icon-badge.small { width: 30px; height: 30px; border-radius: 9px; }
+.icon-badge.small .mi { font-size: 17px; }
+.reorder-name { flex: 1; font-size: 14px; font-weight: 600; color: #1a1d2e; }
+.reorder-order { font-size: 12px; color: #6b7280; min-width: 32px; text-align: right; }
+.arrow-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #e5e7eb;
+  border-radius: 7px;
+  background: #fff;
+  color: #374151;
+  cursor: pointer;
+}
+.arrow-btn .mi { font-size: 16px; }
+.arrow-btn:hover:not(:disabled) { border-color: #8b2942; color: #8b2942; }
+.arrow-btn:disabled { opacity: .35; cursor: not-allowed; }
+.reorder-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.reorder-hint { font-size: 13px; color: #b45309; margin-right: auto; }
+.reorder-saved { font-size: 13px; color: #047857; margin-right: auto; }
+.reorder-error { font-size: 13px; color: #c81e1e; margin-right: auto; }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-cancel:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Delete confirmation modal */
 .modal-overlay {

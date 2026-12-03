@@ -80,12 +80,54 @@ class PostService {
     return PostModel.fromFirestore(doc);
   }
 
-  Future<List<PostModel>> getPostsByCategory(String categoryId) async {
-    QuerySnapshot snapshot = await _db
-        .collection('posts')
-        .where('category_id', isEqualTo: categoryId)
-        .get();
-    return snapshot.docs.map((doc) => PostModel.fromFirestore(doc)).toList();
+  /// Asks the server first so an offline device doesn't silently show a
+  /// stale (often empty) cache as "no topics". Falls back to the cache when
+  /// the server can't be reached; if that has nothing either, the original
+  /// error is rethrown so the screen can say so and offer a retry.
+  ///
+  /// [inheritFromParentId]: for a subcategory, its main category's id —
+  /// posts the admin put on a main category also show in every one of its
+  /// subcategories (read time only, nothing is copied). Both are fetched in
+  /// one `whereIn` query; the subcategory's own posts come first.
+  Future<List<PostModel>> getPostsByCategory(
+    String categoryId, {
+    String? inheritFromParentId,
+  }) async {
+    final ids = categoryPostIds(categoryId, inheritFromParentId);
+    final Query<Map<String, dynamic>> query = ids.length == 1
+        ? _db.collection('posts').where('category_id', isEqualTo: categoryId)
+        : _db.collection('posts').where('category_id', whereIn: ids);
+    QuerySnapshot<Map<String, dynamic>> snapshot;
+    try {
+      snapshot = await query.get(const GetOptions(source: Source.server));
+    } catch (_) {
+      snapshot = await query.get(const GetOptions(source: Source.cache));
+      if (snapshot.docs.isEmpty) rethrow;
+    }
+    return ownPostsFirst(
+      snapshot.docs.map((doc) => PostModel.fromFirestore(doc)),
+      categoryId,
+    );
+  }
+
+  /// The category ids whose posts a category's Topics list shows: its own,
+  /// plus its parent main's when it's a subcategory.
+  static List<String> categoryPostIds(String categoryId, String? parentId) => [
+        categoryId,
+        if (parentId != null && parentId.isNotEmpty && parentId != categoryId)
+          parentId,
+      ];
+
+  /// [posts] with those of [categoryId] first, each part keeping its
+  /// original (query) order.
+  static List<PostModel> ownPostsFirst(
+      Iterable<PostModel> posts, String categoryId) {
+    final own = <PostModel>[];
+    final inherited = <PostModel>[];
+    for (final p in posts) {
+      (p.categoryId == categoryId ? own : inherited).add(p);
+    }
+    return [...own, ...inherited];
   }
 
   Future<List<PostModel>> searchPosts(String query) async {

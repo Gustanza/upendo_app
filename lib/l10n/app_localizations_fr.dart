@@ -1028,4 +1028,187 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get paymentUnderpaid =>
       'Le montant payé est inférieur au prix du forfait ; l\'abonnement n\'a donc pas été activé. Contactez-nous pour obtenir de l\'aide.';
+
+  @override
+  String groupPhotoFailed(String error) {
+    return 'Groupe créé, mais la photo n\'a pas pu être envoyée : $error';
+  }
+
+  @override
+  String get tabSubcategories => 'Rubriques';
+
+  @override
+  String get postGroupsTitle => 'Collections de sujets';
+
+  @override
+  String postGroupTopicsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sujets',
+      one: '1 sujet',
+      zero: '0 sujet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get postGroupsEmpty => 'Aucune collection de sujets pour le moment.';
+
+  @override
+  String get postGroupEmpty =>
+      'Aucun sujet dans cette collection pour le moment';
+
+  @override
+  String get postGroupEmptyBody => 'Les sujets ajoutés apparaîtront ici.';
+
+  @override
+  String get postGroupUnavailable => 'Cette collection n\'est plus disponible.';
+
+  @override
+  String get postGroupNewLabel => 'NOUVEAU';
+
+  @override
+  String get groupBadgeMains => 'Catégories';
+
+  @override
+  String get groupBadgeSubs => 'Rubriques';
+
+  @override
+  String get groupBadgeUserGroups => 'Groupes';
+
+  @override
+  String groupBadgeSummary(int mains, int subs, int groups) {
+    return 'Nouveau — catégories : $mains, rubriques : $subs, groupes : $groups';
+  }
+
+  @override
+  String get inboxSearchHint => 'Rechercher des discussions';
+
+  @override
+  String get inboxFilterAll => 'Tous';
+
+  @override
+  String get inboxFilterUnread => 'Non lus';
+
+  @override
+  String get inboxFilterArchived => 'Archivés';
+
+  @override
+  String get inboxContacts => 'Contacts';
+
+  @override
+  String get inboxPrivacySecurity => 'Confidentialité et sécurité';
+
+  @override
+  String get inboxBlockedUsers => 'Utilisateurs bloqués';
+
+  @override
+  String get inboxNoUnread => 'Aucun message non lu';
+
+  @override
+  String get inboxNoArchived => 'Aucune discussion archivée';
+
+  @override
+  String inboxNoSearchResults(String query) {
+    return 'Aucun résultat pour « $query »';
+  }
+
+  @override
+  String inboxNoMessagesMatch(String query) {
+    return 'Aucun message ne contient « $query »';
+  }
+
+  @override
+  String get inboxArchive => 'Archiver';
+
+  @override
+  String get inboxUnarchive => 'Désarchiver';
+
+  @override
+  String get inboxArchivedSnack => 'Discussion archivée';
+
+  @override
+  String get inboxUnarchivedSnack => 'Discussion replacée dans vos messages';
+
+  @override
+  String get inboxMarkRead => 'Marquer comme lu';
+
+  @override
+  String get inboxBlock => 'Bloquer';
+
+  @override
+  String get inboxUnblock => 'Débloquer';
+
+  @override
+  String inboxBlockTitle(String name) {
+    return 'Bloquer $name ?';
+  }
+
+  @override
+  String get inboxBlockBody =>
+      'Cette personne ne pourra plus vous écrire ni démarrer une nouvelle discussion avec vous, et elle n\'en sera pas informée. L\'historique est conservé. Vous pouvez la débloquer à tout moment.';
+
+  @override
+  String inboxBlockedSnack(String name) {
+    return '$name est bloqué(e)';
+  }
+
+  @override
+  String inboxUnblockedSnack(String name) {
+    return '$name est débloqué(e)';
+  }
+
+  @override
+  String get inboxBlockedLabel => 'Bloqué';
+
+  @override
+  String inboxYouBlockedBanner(String name) {
+    return 'Vous avez bloqué $name. Débloquez pour envoyer des messages.';
+  }
+
+  @override
+  String get inboxSendNotAllowed =>
+      'Message non envoyé : cette personne n\'accepte pas vos messages.';
+
+  @override
+  String get inboxChatNotAllowed =>
+      'Cette personne n\'accepte pas de nouvelles discussions.';
+
+  @override
+  String get inboxSearchInChat => 'Rechercher dans la discussion';
+
+  @override
+  String get inboxSearchMessagesHint => 'Rechercher des messages';
+
+  @override
+  String get inboxCloseSearch => 'Fermer la recherche';
+
+  @override
+  String get inboxContactsSearchHint => 'Rechercher un contact';
+
+  @override
+  String get inboxNoContacts =>
+      'Aucun contact pour l\'instant. Les personnes avec qui vous discutez apparaîtront ici.';
+
+  @override
+  String get inboxNewChat => 'Nouvelle discussion';
+
+  @override
+  String get inboxSendMessage => 'Écrire';
+
+  @override
+  String get inboxAllowNewChats =>
+      'Autoriser les nouvelles discussions de tous';
+
+  @override
+  String get inboxAllowNewChatsBody =>
+      'Si cette option est désactivée, les personnes avec qui vous n\'avez jamais discuté ne pourront pas démarrer de conversation avec vous. Vos discussions existantes continuent de fonctionner.';
+
+  @override
+  String get inboxBlockingInfo =>
+      'Les personnes que vous bloquez ne peuvent ni vous envoyer de messages ni démarrer une discussion avec vous. Elles n\'en sont pas informées et l\'historique est conservé.';
+
+  @override
+  String get inboxNoBlockedUsers => 'Vous n\'avez bloqué personne.';
 }

@@ -27,6 +27,11 @@
           Category Groups
         </RouterLink>
 
+        <RouterLink to="/post-groups" class="nav-item" active-class="active">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="14" height="16" rx="2"/><path d="M21 7v13a2 2 0 0 1-2 2H7"/><line x1="7" y1="9" x2="13" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+          Post Groups
+        </RouterLink>
+
         <RouterLink to="/user-groups" class="nav-item" active-class="active">
           <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15 20c0-2.5 1-4.5 3-5.3 1.8.6 3 2.6 3 5.3"/></svg>
           User Groups
@@ -90,6 +95,7 @@ const pageTitle = computed(() => {
   if (route.path === '/packages') return 'Packages'
   if (route.path === '/notifications') return 'Notifications'
   if (route.path === '/category-groups') return 'Category Groups'
+  if (route.path === '/post-groups') return 'Post Groups'
   if (route.path === '/user-groups') return 'User Groups'
   if (route.path === '/withdrawals') return 'Withdrawals & Referrals'
   return 'Overview'

@@ -983,4 +983,179 @@ class AppLocalizationsSw extends AppLocalizations {
   @override
   String get paymentUnderpaid =>
       'Kiasi kilicholipwa ni kidogo kuliko bei ya kifurushi, kwa hiyo usajili haujawashwa. Wasiliana nasi kwa msaada.';
+
+  @override
+  String groupPhotoFailed(String error) {
+    return 'Kikundi kimeundwa, lakini picha haikuweza kupakiwa: $error';
+  }
+
+  @override
+  String get tabSubcategories => 'Vipengele';
+
+  @override
+  String get postGroupsTitle => 'Makundi ya Mada';
+
+  @override
+  String postGroupTopicsCount(int count) {
+    return 'Mada $count';
+  }
+
+  @override
+  String get postGroupsEmpty => 'Hakuna makundi ya mada kwa sasa.';
+
+  @override
+  String get postGroupEmpty => 'Hakuna mada kwenye kundi hili bado';
+
+  @override
+  String get postGroupEmptyBody => 'Mada zitakazoongezwa zitaonekana hapa.';
+
+  @override
+  String get postGroupUnavailable => 'Kundi hili halipatikani tena.';
+
+  @override
+  String get postGroupNewLabel => 'MPYA';
+
+  @override
+  String get groupBadgeMains => 'Mada';
+
+  @override
+  String get groupBadgeSubs => 'Vipengele';
+
+  @override
+  String get groupBadgeUserGroups => 'Vikundi';
+
+  @override
+  String groupBadgeSummary(int mains, int subs, int groups) {
+    return 'Mpya — Mada: $mains, Vipengele: $subs, Vikundi: $groups';
+  }
+
+  @override
+  String get inboxSearchHint => 'Tafuta mazungumzo';
+
+  @override
+  String get inboxFilterAll => 'Zote';
+
+  @override
+  String get inboxFilterUnread => 'Hazijasomwa';
+
+  @override
+  String get inboxFilterArchived => 'Zilizohifadhiwa';
+
+  @override
+  String get inboxContacts => 'Anwani';
+
+  @override
+  String get inboxPrivacySecurity => 'Faragha na usalama';
+
+  @override
+  String get inboxBlockedUsers => 'Watu uliowazuia';
+
+  @override
+  String get inboxNoUnread => 'Hakuna ujumbe ambao haujasomwa';
+
+  @override
+  String get inboxNoArchived => 'Hakuna mazungumzo yaliyohifadhiwa';
+
+  @override
+  String inboxNoSearchResults(String query) {
+    return 'Hakuna matokeo ya \"$query\"';
+  }
+
+  @override
+  String inboxNoMessagesMatch(String query) {
+    return 'Hakuna ujumbe wenye \"$query\"';
+  }
+
+  @override
+  String get inboxArchive => 'Hifadhi kando';
+
+  @override
+  String get inboxUnarchive => 'Rudisha kwenye jumbe';
+
+  @override
+  String get inboxArchivedSnack => 'Mazungumzo yamehifadhiwa kando';
+
+  @override
+  String get inboxUnarchivedSnack =>
+      'Mazungumzo yamerudishwa kwenye jumbe zako';
+
+  @override
+  String get inboxMarkRead => 'Weka kuwa yamesomwa';
+
+  @override
+  String get inboxBlock => 'Zuia';
+
+  @override
+  String get inboxUnblock => 'Ondoa kizuizi';
+
+  @override
+  String inboxBlockTitle(String name) {
+    return 'Umzuie $name?';
+  }
+
+  @override
+  String get inboxBlockBody =>
+      'Hataweza kukutumia ujumbe wala kuanzisha mazungumzo mapya nawe, na hatajulishwa. Historia ya mazungumzo itabaki. Unaweza kuondoa kizuizi wakati wowote.';
+
+  @override
+  String inboxBlockedSnack(String name) {
+    return 'Umemzuia $name';
+  }
+
+  @override
+  String inboxUnblockedSnack(String name) {
+    return 'Umemwondolea $name kizuizi';
+  }
+
+  @override
+  String get inboxBlockedLabel => 'Amezuiwa';
+
+  @override
+  String inboxYouBlockedBanner(String name) {
+    return 'Umemzuia $name. Ondoa kizuizi ili kutuma ujumbe.';
+  }
+
+  @override
+  String get inboxSendNotAllowed =>
+      'Ujumbe haujatumwa: mtu huyu hapokei jumbe zako.';
+
+  @override
+  String get inboxChatNotAllowed => 'Mtu huyu hapokei mazungumzo mapya.';
+
+  @override
+  String get inboxSearchInChat => 'Tafuta ndani ya mazungumzo';
+
+  @override
+  String get inboxSearchMessagesHint => 'Tafuta ujumbe';
+
+  @override
+  String get inboxCloseSearch => 'Funga utafutaji';
+
+  @override
+  String get inboxContactsSearchHint => 'Tafuta anwani';
+
+  @override
+  String get inboxNoContacts =>
+      'Bado huna anwani. Watu unaozungumza nao wataonekana hapa.';
+
+  @override
+  String get inboxNewChat => 'Mazungumzo mapya';
+
+  @override
+  String get inboxSendMessage => 'Tuma ujumbe';
+
+  @override
+  String get inboxAllowNewChats =>
+      'Ruhusu mtu yeyote kuanzisha mazungumzo nawe';
+
+  @override
+  String get inboxAllowNewChatsBody =>
+      'Ukizima, watu ambao hamjawahi kuzungumza hawataweza kuanzisha mazungumzo nawe. Mazungumzo yaliyopo yataendelea kama kawaida.';
+
+  @override
+  String get inboxBlockingInfo =>
+      'Watu unaowazuia hawawezi kukutumia ujumbe wala kuanzisha mazungumzo nawe. Hawajulishwi, na historia ya mazungumzo inabaki.';
+
+  @override
+  String get inboxNoBlockedUsers => 'Hujamzuia mtu yeyote.';
 }

@@ -1,4 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -21,7 +23,8 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  // Restore the saved UI language before the first frame (defaults to sw).
+  await _maybeUseFirebaseEmulators();
+  // Restore the saved UI language before the first frame (defaults to en).
   await LocaleController.instance.load();
   // google_sign_in v7 must be initialised once before authenticate(). The
   // serverClientId is the Firebase project's web OAuth client, needed on
@@ -100,6 +103,36 @@ void main() async {
       }
     }
   });
+}
+
+// ── Local testing only ─────────────────────────────────────────────────────
+// `flutter run --dart-define=USE_FIREBASE_EMULATOR=true` points the app at
+// the local Firebase emulators (`firebase emulators:start`). Optional:
+// FIREBASE_EMULATOR_HOST (default 10.0.2.2 = host machine from the Android
+// emulator) and TEST_EMAIL/TEST_PASSWORD to sign in with an emulator
+// email/password account, since Google Sign-In can't talk to the auth
+// emulator. Without the define this is a compile-time no-op.
+// Note: on Android the default app keeps the project id from
+// google-services.json, so the emulator data must live under that id.
+const _useFirebaseEmulator = bool.fromEnvironment('USE_FIREBASE_EMULATOR');
+
+Future<void> _maybeUseFirebaseEmulators() async {
+  if (!_useFirebaseEmulator) return;
+  const host = String.fromEnvironment('FIREBASE_EMULATOR_HOST', defaultValue: '10.0.2.2');
+  await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+  FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+  await FirebaseStorage.instance.useStorageEmulator(host, 9199);
+  FirebaseFunctions.instance.useFunctionsEmulator(host, 5001);
+  debugPrint('[firebase] Using local emulators on $host (project ${Firebase.app().options.projectId})');
+  const email = String.fromEnvironment('TEST_EMAIL');
+  const password = String.fromEnvironment('TEST_PASSWORD');
+  if (email.isNotEmpty && FirebaseAuth.instance.currentUser == null) {
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: password);
+    } catch (e) {
+      debugPrint('[firebase] Emulator test sign-in failed: $e');
+    }
+  }
 }
 
 class NguvuYaUpendoApp extends StatelessWidget {

@@ -67,6 +67,194 @@ describe('firestore.rules', { skip: !hasEmulator && 'FIRESTORE_EMULATOR_HOST not
     });
   });
 
+  describe('deleting 1:1 messages', () => {
+    beforeEach(() => seed(async (db) => {
+      await setDoc(doc(db, 'conversations/alice_bob'), { participants: ['alice', 'bob'] });
+      await setDoc(doc(db, 'conversations/alice_bob/messages/m1'), { senderId: 'alice', text: 'hi', createdAt: Timestamp.now() });
+    }));
+
+    test('the sender may delete their own message', async () => {
+      await assertSucceeds(deleteDoc(doc(as('alice'), 'conversations/alice_bob/messages/m1')));
+    });
+
+    test("the other participant and outsiders may not; nobody may edit", async () => {
+      await assertFails(deleteDoc(doc(as('bob'), 'conversations/alice_bob/messages/m1')));
+      await assertFails(deleteDoc(doc(as('mallory'), 'conversations/alice_bob/messages/m1')));
+      await assertFails(updateDoc(doc(as('alice'), 'conversations/alice_bob/messages/m1'), { text: 'edited' }));
+    });
+  });
+
+  // Feature E: inbox read markers / archive (per-user markers on the
+  // conversation doc), blocking (users/{uid}/blocked) and allowNewChats.
+  describe('inbox: read markers, archive, blocking, allowNewChats', () => {
+    const { deleteField } = require('firebase/firestore');
+    const past = () => Timestamp.fromDate(new Date('2026-01-01'));
+    const conversation = (a, b) => ({
+      participants: [a, b].sort(),
+      participantNames: { [a]: a, [b]: b },
+      lastMessage: null,
+      updatedAt: serverTimestamp(),
+    });
+    const message = (uid) => ({ senderId: uid, text: 'hi', createdAt: serverTimestamp() });
+
+    beforeEach(() => seed(async (db) => {
+      await setDoc(doc(db, 'users/alice'), { fullName: 'Alice' });
+      await setDoc(doc(db, 'users/bob'), { fullName: 'Bob' });
+      await setDoc(doc(db, 'conversations/alice_bob'), {
+        participants: ['alice', 'bob'],
+        participantNames: { alice: 'Alice', bob: 'Bob' },
+        lastMessage: { text: 'hi', senderId: 'bob', createdAt: past() },
+        updatedAt: past(),
+        lastReadAt: { bob: past() },
+        archivedAt: { bob: past() },
+      });
+    }));
+
+    test('a participant may set their own lastReadAt / archivedAt to the server time, and unarchive', async () => {
+      const db = as('alice');
+      const ref = doc(db, 'conversations/alice_bob');
+      await assertSucceeds(updateDoc(ref, { 'lastReadAt.alice': serverTimestamp() }));
+      await assertSucceeds(updateDoc(ref, { 'lastReadAt.alice': serverTimestamp() })); // again, later
+      await assertSucceeds(updateDoc(ref, { 'archivedAt.alice': serverTimestamp() }));
+      await assertSucceeds(updateDoc(ref, { 'archivedAt.alice': deleteField() }));
+      // Several own markers at once (and delete-for-me still works).
+      await assertSucceeds(updateDoc(ref, {
+        'lastReadAt.alice': serverTimestamp(),
+        'archivedAt.alice': serverTimestamp(),
+        'deletedAt.alice': serverTimestamp(),
+      }));
+      // Bob's own markers are his to change.
+      await assertSucceeds(updateDoc(doc(as('bob'), 'conversations/alice_bob'), { 'archivedAt.bob': deleteField() }));
+    });
+
+    test("cannot set the other participant's markers, a client time, remove a read marker, or other fields", async () => {
+      const db = as('alice');
+      const ref = doc(db, 'conversations/alice_bob');
+      await assertFails(updateDoc(ref, { 'lastReadAt.bob': serverTimestamp() }));
+      await assertFails(updateDoc(ref, { 'archivedAt.bob': serverTimestamp() }));
+      await assertFails(updateDoc(ref, { 'archivedAt.bob': deleteField() }));
+      await assertFails(updateDoc(ref, { 'lastReadAt.alice': Timestamp.fromDate(new Date('2030-01-01')) }));
+      await assertFails(updateDoc(ref, { 'archivedAt.alice': past() }));
+      await assertFails(updateDoc(ref, { lastReadAt: 'everything' }));
+      await assertFails(updateDoc(ref, { lastReadAt: { alice: serverTimestamp() } })); // drops bob's entry
+      await assertFails(updateDoc(ref, { 'lastReadAt.alice': serverTimestamp(), lastMessage: null }));
+      await assertFails(updateDoc(ref, { 'lastReadAt.alice': serverTimestamp(), 'participantNames.alice': 'X' }));
+      await assertFails(updateDoc(ref, { 'archivedAt.alice': serverTimestamp(), updatedAt: serverTimestamp() }));
+      // A read marker can't be removed (only moved forward to "now").
+      await assertSucceeds(updateDoc(ref, { 'lastReadAt.alice': serverTimestamp() }));
+      await assertFails(updateDoc(ref, { 'lastReadAt.alice': deleteField() }));
+      // Outsiders can't write anything.
+      await assertFails(updateDoc(doc(as('mallory'), 'conversations/alice_bob'), { 'lastReadAt.mallory': serverTimestamp() }));
+    });
+
+    test('users/{uid}/blocked is owner-only (not even admins or the blocked person) and validated', async () => {
+      await seed((db) => setDoc(doc(db, 'admins/boss@example.com'), {}));
+      const alice = as('alice');
+      const ref = doc(alice, 'users/alice/blocked/bob');
+      await assertSucceeds(setDoc(ref, { name: 'Bob', blockedAt: serverTimestamp() }));
+      await assertSucceeds(getDoc(ref));
+      await assertFails(getDoc(doc(as('bob'), 'users/alice/blocked/bob')));
+      const admin = as('boss', 'boss@example.com');
+      await assertFails(getDoc(doc(admin, 'users/alice/blocked/bob')));
+      await assertFails(setDoc(doc(admin, 'users/alice/blocked/carol'), { name: 'C', blockedAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(as('bob'), 'users/alice/blocked/carol'), { name: 'C', blockedAt: serverTimestamp() }));
+      // Shape: server time, known fields only, not yourself, bounded name.
+      await assertFails(setDoc(doc(alice, 'users/alice/blocked/carol'), { name: 'C', blockedAt: past() }));
+      await assertFails(setDoc(doc(alice, 'users/alice/blocked/carol'), { name: 'C', blockedAt: serverTimestamp(), extra: 1 }));
+      await assertFails(setDoc(doc(alice, 'users/alice/blocked/alice'), { name: 'Me', blockedAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(alice, 'users/alice/blocked/carol'), { name: 'x'.repeat(201), blockedAt: serverTimestamp() }));
+      await assertSucceeds(deleteDoc(ref));
+      // Other user subcollections keep the generic owner/admin rule.
+      await assertSucceeds(setDoc(doc(alice, 'users/alice/savedPosts/p1'), { at: 1 }));
+      await assertSucceeds(getDoc(doc(admin, 'users/alice/savedPosts/p1')));
+      await assertFails(getDoc(doc(as('bob'), 'users/alice/savedPosts/p1')));
+    });
+
+    test('a blocked user cannot start a conversation with the blocker or message them', async () => {
+      await seed(async (db) => {
+        await setDoc(doc(db, 'users/bob/blocked/alice'), { name: 'Alice', blockedAt: past() });
+        await setDoc(doc(db, 'users/bob/blocked/dave'), { name: 'Dave', blockedAt: past() });
+      });
+      // New conversation: refused for the blocked creator, fine for others.
+      await assertFails(setDoc(doc(as('dave'), 'conversations/bob_dave'), conversation('dave', 'bob')));
+      await assertSucceeds(setDoc(doc(as('carol'), 'conversations/bob_carol'), conversation('carol', 'bob')));
+      // Existing conversation: the blocked user can't send; history stays readable.
+      await assertFails(addDoc(collection(as('alice'), 'conversations/alice_bob/messages'), message('alice')));
+      await assertSucceeds(getDoc(doc(as('alice'), 'conversations/alice_bob')));
+      await assertSucceeds(updateDoc(doc(as('alice'), 'conversations/alice_bob'), { 'lastReadAt.alice': serverTimestamp() }));
+      // The blocker isn't restricted by the rules (the app hides the composer).
+      await assertSucceeds(addDoc(collection(as('bob'), 'conversations/alice_bob/messages'), message('bob')));
+      // Unblocking restores sending.
+      await assertSucceeds(deleteDoc(doc(as('bob'), 'users/bob/blocked/alice')));
+      await assertSucceeds(addDoc(collection(as('alice'), 'conversations/alice_bob/messages'), message('alice')));
+    });
+
+    test('allowNewChats=false blocks new conversations with that user, not existing ones', async () => {
+      await seed((db) => setDoc(doc(db, 'users/bob'), { fullName: 'Bob', allowNewChats: false }));
+      await assertFails(setDoc(doc(as('carol'), 'conversations/bob_carol'), conversation('carol', 'bob')));
+      // Bob can still start chats himself (the other side accepts by default).
+      await assertSucceeds(setDoc(doc(as('bob'), 'conversations/bob_erin'), conversation('bob', 'erin')));
+      // The existing chat keeps working both ways.
+      await assertSucceeds(addDoc(collection(as('alice'), 'conversations/alice_bob/messages'), message('alice')));
+      await assertSucceeds(addDoc(collection(as('bob'), 'conversations/alice_bob/messages'), message('bob')));
+      // Explicit true, and users without a profile doc, accept new chats.
+      await seed((db) => setDoc(doc(db, 'users/carol'), { fullName: 'Carol', allowNewChats: true }));
+      await assertSucceeds(setDoc(doc(as('alice'), 'conversations/alice_carol'), conversation('alice', 'carol')));
+      await assertSucceeds(setDoc(doc(as('alice'), 'conversations/alice_ghost'), conversation('alice', 'ghost')));
+    });
+
+    // The create rule used to check only participants/id/allowNewChats/
+    // blocking, so the creator could seed the OTHER participant's markers
+    // (hide the chat in their Archived, mark it read until 2099, or corrupt
+    // the map so none of their marker updates pass) or fake lastMessage.
+    test('conversation create: only the fields getOrCreateConversation writes', async () => {
+      const carol = as('carol');
+      const ref = doc(carol, 'conversations/bob_carol');
+      const base = conversation('carol', 'bob');
+      const future = Timestamp.fromDate(new Date('2099-01-01'));
+      await assertFails(setDoc(ref, { ...base, lastReadAt: { bob: future } }));
+      await assertFails(setDoc(ref, { ...base, archivedAt: { bob: serverTimestamp() } }));
+      await assertFails(setDoc(ref, { ...base, deletedAt: { bob: future } }));
+      await assertFails(setDoc(ref, { ...base, lastReadAt: 'x' }));
+      await assertFails(setDoc(ref, { ...base, lastMessage: { text: 'hi', senderId: 'bob', createdAt: future } }));
+      await assertFails(setDoc(ref, { ...base, updatedAt: future }));
+      await assertFails(setDoc(ref, { ...base, participantNames: { carol: 'C', bob: 'B', mallory: 'M' } }));
+      await assertFails(setDoc(ref, { ...base, extra: true }));
+      await assertSucceeds(setDoc(ref, base));
+      // The victim's own markers then work normally.
+      await assertSucceeds(updateDoc(doc(as('bob'), 'conversations/bob_carol'), { 'lastReadAt.bob': serverTimestamp() }));
+    });
+
+    // Unread = lastMessage.createdAt (copied from the message) > lastReadAt.
+    test('1:1 messages must carry the server time as createdAt', async () => {
+      const db = as('alice');
+      const future = Timestamp.fromDate(new Date('2099-01-01'));
+      await assertFails(addDoc(collection(db, 'conversations/alice_bob/messages'), { ...message('alice'), createdAt: future }));
+      await assertFails(addDoc(collection(db, 'conversations/alice_bob/messages'), { senderId: 'alice', text: 'hi' }));
+      await assertSucceeds(addDoc(collection(db, 'conversations/alice_bob/messages'), message('alice')));
+    });
+
+    test("a blocked user can't answer the blocker's polls", async () => {
+      await seed(async (db) => {
+        await setDoc(doc(db, 'conversations/alice_bob/messages/poll1'), { senderId: 'bob', text: 'Q?', createdAt: past() });
+        await setDoc(doc(db, 'users/bob/blocked/alice'), { name: 'Alice', blockedAt: past() });
+      });
+      await assertFails(setDoc(doc(as('alice'), 'conversations/alice_bob/messages/poll1/pollResponses/alice'), { answer: 1 }));
+      await assertSucceeds(setDoc(doc(as('bob'), 'conversations/alice_bob/messages/poll1/pollResponses/bob'), { answer: 1 }));
+      await assertSucceeds(deleteDoc(doc(as('bob'), 'users/bob/blocked/alice')));
+      await assertSucceeds(setDoc(doc(as('alice'), 'conversations/alice_bob/messages/poll1/pollResponses/alice'), { answer: 1 }));
+    });
+
+    test('allowNewChats is writable by the owner only, and must be a bool', async () => {
+      await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { allowNewChats: false }));
+      await assertSucceeds(updateDoc(doc(as('alice'), 'users/alice'), { allowNewChats: true }));
+      await assertFails(updateDoc(doc(as('alice'), 'users/alice'), { allowNewChats: 'no' }));
+      await assertFails(updateDoc(doc(as('bob'), 'users/alice'), { allowNewChats: false }));
+      await assertFails(setDoc(doc(as('newbie'), 'users/newbie'), { fullName: 'N', allowNewChats: 0 }));
+      await assertSucceeds(setDoc(doc(as('newbie'), 'users/newbie'), { fullName: 'N', allowNewChats: false }));
+    });
+  });
+
   describe('referral fields and wallet are server-only', () => {
     beforeEach(() => seed(async (db) => {
       await setDoc(doc(db, 'users/alice'), { fullName: 'Alice', referredBy: 'carol', referralCode: 'AB2C' });
@@ -118,6 +306,55 @@ describe('firestore.rules', { skip: !hasEmulator && 'FIRESTORE_EMULATOR_HOST not
       // An unverified email isn't enough.
       const unverified = env.authenticatedContext('boss2', { email: 'boss@example.com', email_verified: false }).firestore();
       await assertFails(setDoc(doc(unverified, 'categoryGroups/h'), { name: 'Y' }));
+    });
+  });
+
+  // Feature D — post groups (Topic Collections).
+  describe('post groups', () => {
+    const groupDoc = () => ({
+      name: 'Ndoa',
+      nameI18n: { en: 'Marriage' },
+      iconCode: 0xe87d,
+      colorHex: 0xFF8B2942,
+      order: 10,
+      isActive: true,
+      postIds: ['p2', 'p1'],
+      postAddedAt: { p1: serverTimestamp(), p2: serverTimestamp() },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    beforeEach(() => seed(async (db) => {
+      await setDoc(doc(db, 'admins/boss@example.com'), {});
+      await setDoc(doc(db, 'postGroups/existing'), { name: 'Old', order: 0, postIds: ['p1'] });
+    }));
+
+    test('any signed-in user can read; signed-out users cannot', async () => {
+      await assertSucceeds(getDoc(doc(as('alice'), 'postGroups/existing')));
+      await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'postGroups/existing')));
+    });
+
+    test('admins create, update (posts, order, active flag) and delete', async () => {
+      const admin = as('boss', 'boss@example.com');
+      await assertSucceeds(setDoc(doc(admin, 'postGroups/g1'), groupDoc()));
+      await assertSucceeds(addDoc(collection(admin, 'postGroups'), groupDoc()));
+      await assertSucceeds(updateDoc(doc(admin, 'postGroups/existing'), {
+        postIds: ['p3', 'p1'], postAddedAt: { p3: serverTimestamp() }, order: 20, isActive: false, updatedAt: serverTimestamp(),
+      }));
+      await assertSucceeds(deleteDoc(doc(admin, 'postGroups/existing')));
+    });
+
+    test('regular users cannot create, edit, reorder or delete', async () => {
+      const alice = as('alice');
+      await assertFails(setDoc(doc(alice, 'postGroups/g1'), groupDoc()));
+      await assertFails(updateDoc(doc(alice, 'postGroups/existing'), { postIds: ['mine'] }));
+      await assertFails(updateDoc(doc(alice, 'postGroups/existing'), { order: -1 }));
+      await assertFails(deleteDoc(doc(alice, 'postGroups/existing')));
+    });
+
+    test('an unverified admin email is not enough', async () => {
+      const unverified = env.authenticatedContext('boss2', { email: 'boss@example.com', email_verified: false }).firestore();
+      await assertFails(setDoc(doc(unverified, 'postGroups/g2'), groupDoc()));
+      await assertFails(updateDoc(doc(unverified, 'postGroups/existing'), { isActive: false }));
     });
   });
 
@@ -205,6 +442,105 @@ describe('firestore.rules', { skip: !hasEmulator && 'FIRESTORE_EMULATOR_HOST not
       await assertSucceeds(getDoc(doc(admin, 'userGroups/g1/posts/p9')));
       await assertSucceeds(deleteDoc(doc(admin, 'userGroups/g1/posts/p9')));
       await assertSucceeds(deleteDoc(doc(admin, 'userGroups/g1')));
+    });
+  });
+
+  // Feature C (category group unread counts): userGroups/{g}.memberUids and
+  // .lastActivityAt are written only by Cloud Functions; the app queries
+  // `memberUids array-contains me` and, per group, new posts/messages.
+  describe('user group unread-badge fields are server-only', () => {
+    const assert = require('node:assert/strict');
+    const { query, where, getDocs, arrayUnion } = require('firebase/firestore');
+    const groupData = {
+      subcategoryId: 'c1', name: 'Readers', description: '', ownerId: 'owner', ownerName: 'O',
+      createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+    };
+
+    beforeEach(() => seed(async (db) => {
+      await setDoc(doc(db, 'userGroups/g1'), {
+        ...groupData, memberCount: 2, memberUids: ['owner', 'bob'], lastActivityAt: Timestamp.now(),
+      });
+      await setDoc(doc(db, 'userGroups/g1/members/owner'), { name: 'O', role: 'owner', joinedAt: Timestamp.now() });
+      await setDoc(doc(db, 'userGroups/g1/members/bob'), { name: 'B', role: 'member', joinedAt: Timestamp.now() });
+      await setDoc(doc(db, 'userGroups/g1/posts/p1'), { authorId: 'owner', text: 'x', createdAt: Timestamp.now() });
+    }));
+
+    test('a group cannot be created with memberUids or lastActivityAt', async () => {
+      const db = as('carol');
+      const batchWith = (extra) => {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'userGroups/g2'), {
+          ...groupData, ownerId: 'carol', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra,
+        });
+        batch.set(doc(db, 'userGroups/g2/members/carol'), { name: 'C', role: 'owner', joinedAt: serverTimestamp() });
+        return batch.commit();
+      };
+      await assertFails(batchWith({ memberUids: ['carol'] }));
+      await assertFails(batchWith({ lastActivityAt: serverTimestamp() }));
+      await assertSucceeds(batchWith({}));
+    });
+
+    test('the owner cannot change them; ordinary edits still work on a doc that has them', async () => {
+      const owner = as('owner');
+      await assertFails(updateDoc(doc(owner, 'userGroups/g1'), { memberUids: ['owner', 'bob', 'mallory'] }));
+      await assertFails(updateDoc(doc(owner, 'userGroups/g1'), { memberUids: arrayUnion('mallory') }));
+      await assertFails(updateDoc(doc(owner, 'userGroups/g1'), { lastActivityAt: serverTimestamp() }));
+      await assertFails(updateDoc(doc(owner, 'userGroups/g1'), {
+        name: 'Renamed', updatedAt: serverTimestamp(), lastActivityAt: serverTimestamp(),
+      }));
+      await assertSucceeds(updateDoc(doc(owner, 'userGroups/g1'), { name: 'Renamed', updatedAt: serverTimestamp() }));
+    });
+
+    test('members and outsiders cannot add themselves to memberUids', async () => {
+      await assertFails(updateDoc(doc(as('bob'), 'userGroups/g1'), { memberUids: arrayUnion('bob') }));
+      await assertFails(updateDoc(doc(as('mallory'), 'userGroups/g1'), { memberUids: arrayUnion('mallory') }));
+    });
+
+    test('signed-in users can run the "groups I am in" query; signed-out cannot', async () => {
+      const snap = await assertSucceeds(getDocs(query(collection(as('bob'), 'userGroups'), where('memberUids', 'array-contains', 'bob'))));
+      assert.deepEqual(snap.docs.map((d) => d.id), ['g1']);
+      await assertFails(getDocs(query(collection(env.unauthenticatedContext().firestore(), 'userGroups'),
+        where('memberUids', 'array-contains', 'bob'))));
+    });
+
+    test('only members can run the per-group "new since" queries', async () => {
+      const since = Timestamp.fromMillis(0);
+      const newPosts = (db) => getDocs(query(collection(db, 'userGroups/g1/posts'), where('createdAt', '>', since)));
+      const newMessages = (db) => getDocs(query(collection(db, 'userGroups/g1/messages'), where('createdAt', '>', since)));
+      await assertSucceeds(newPosts(as('bob')));
+      await assertSucceeds(newMessages(as('bob')));
+      await assertFails(newPosts(as('mallory')));
+      await assertFails(newMessages(as('mallory')));
+    });
+
+    // The badge counts items with createdAt newer than "last opened": a
+    // client-chosen (future) createdAt would make a badge that never clears.
+    test('group posts/messages must carry the server time as createdAt, fixed afterwards', async () => {
+      const bob = as('bob');
+      const future = Timestamp.fromDate(new Date('2030-01-01'));
+      const msg = { senderId: 'bob', senderName: 'B', text: 'hi' };
+      const post = { authorId: 'bob', authorName: 'B', text: 'hi' };
+      await assertFails(addDoc(collection(bob, 'userGroups/g1/messages'), { ...msg, createdAt: future }));
+      await assertFails(addDoc(collection(bob, 'userGroups/g1/messages'), msg)); // missing
+      await assertSucceeds(addDoc(collection(bob, 'userGroups/g1/messages'), { ...msg, createdAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(bob, 'userGroups/g1/posts/p2'), { ...post, createdAt: future }));
+      await assertSucceeds(setDoc(doc(bob, 'userGroups/g1/posts/p2'), { ...post, createdAt: serverTimestamp() }));
+      await assertFails(updateDoc(doc(bob, 'userGroups/g1/posts/p2'), { createdAt: future }));
+      await assertSucceeds(updateDoc(doc(bob, 'userGroups/g1/posts/p2'), { text: 'edited' }));
+    });
+  });
+
+  // Feature A: categories carry an optional display `order`, written by the
+  // admin dashboard (categories are writable by any signed-in user today —
+  // unchanged), and updated without touching other fields.
+  describe('category display order', () => {
+    test('order can be set and removed by a signed-in admin; not signed out', async () => {
+      await seed((db) => setDoc(doc(db, 'categories/c1'), { name: 'X', nameI18n: { en: 'X' } }));
+      const admin = as('boss', 'boss@example.com');
+      await assertSucceeds(updateDoc(doc(admin, 'categories/c1'), { order: 10 }));
+      const { deleteField } = require('firebase/firestore');
+      await assertSucceeds(updateDoc(doc(admin, 'categories/c1'), { order: deleteField() }));
+      await assertFails(updateDoc(doc(env.unauthenticatedContext().firestore(), 'categories/c1'), { order: 20 }));
     });
   });
 });

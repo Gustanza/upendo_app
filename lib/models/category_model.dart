@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../utils/localized_text.dart';
+
 class Category {
   final String id;
+  // Base name as typed by the admin — the fallback for every language.
+  // Show [displayName] / [displayNameIn] to users, never this directly.
   final String name;
+  // Optional per-language translations of [name] ({sw?, en?, fr?}), cleaned
+  // by parseI18n (only supported codes with non-blank text).
+  final Map<String, String> nameI18n;
   final int iconCode;
   final int colorHex;
   final bool isProtected;
@@ -15,42 +22,58 @@ class Category {
   // listed under. null/absent (every pre-existing category) = ungrouped,
   // shown directly on Explore/Home as before — see category_tree.dart.
   final String? groupId;
+  // Optional admin-set display order inside its list (the mains of a group,
+  // the ungrouped mains, or the subcategories of a main). null/absent =
+  // unordered: listed after the ordered ones — see category_order.dart.
+  final int? order;
 
   Category({
     required this.id,
     required this.name,
+    this.nameI18n = const {},
     this.iconCode = 0xe2cc, // folder
     this.colorHex = 0xFF1565C0, // blue[800]
     this.isProtected = false,
     this.passwordHash,
     this.parentId,
     this.groupId,
+    this.order,
   });
 
   factory Category.fromFirestore(String id, Map<String, dynamic> data) {
     return Category(
       id: id,
       name: data['name'] ?? 'Unknown',
+      nameI18n: parseI18n(data['nameI18n']),
       iconCode: data['iconCode'] ?? 0xe2cc,
       colorHex: data['colorHex'] ?? 0xFF1565C0,
       isProtected: data['isProtected'] ?? false,
       passwordHash: data['passwordHash'],
       parentId: data['parentId'] as String?,
       groupId: data['groupId'] as String?,
+      order: parseOrder(data['order']),
     );
   }
 
   Map<String, dynamic> toFirestore() {
     return {
       'name': name,
+      if (nameI18n.isNotEmpty) 'nameI18n': nameI18n,
       'iconCode': iconCode,
       'colorHex': colorHex,
       'isProtected': isProtected,
       if (passwordHash != null) 'passwordHash': passwordHash,
       if (parentId != null) 'parentId': parentId,
       if (groupId != null) 'groupId': groupId,
+      if (order != null) 'order': order,
     };
   }
+
+  /// A Firestore `order` value as an int, or null when it's missing or not
+  /// a finite number (the admin writes ints, but a hand-edited doc might
+  /// hold a double or a string).
+  static int? parseOrder(Object? raw) =>
+      raw is num && raw.isFinite ? raw.toInt() : null;
 
   // Keys are the web Material Icons codepoints stored in Firestore by the Vue admin.
   // Values are Flutter Icons.* constants (different font, same visual icon).
@@ -98,6 +121,18 @@ class Category {
   static IconData iconFor(int code) => _supportedIcons[code] ?? Icons.folder;
 
   bool get isMain => parentId == null;
+
+  /// Name in the app's current UI language (LocaleController), falling back
+  /// to the base [name]. In widgets prefer
+  /// `displayNameIn(context.contentLanguageCode)` so a language switch
+  /// rebuilds them.
+  String get displayName => localizedText(nameI18n, name);
+
+  String displayNameIn(String languageCode) =>
+      localizedText(nameI18n, name, languageCode: languageCode);
+
+  /// Search match against the base name and every translation.
+  bool matchesQuery(String query) => matchesLocalizedQuery(name, nameI18n, query);
 
   IconData get icon => iconFor(iconCode);
   Color get color => Color(colorHex);

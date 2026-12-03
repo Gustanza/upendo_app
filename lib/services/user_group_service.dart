@@ -55,13 +55,13 @@ class UserGroupService {
   }
 
   /// Creates the group and its owner membership in one batch (the rules
-  /// verify the owner member doc against the group being created), then
-  /// uploads the optional profile picture.
+  /// verify the owner member doc against the group being created). The
+  /// profile picture is uploaded separately with [setPhoto], so a failed
+  /// upload never makes the user think the group itself wasn't created.
   Future<String> createGroup({
     required String subcategoryId,
     required String name,
     required String description,
-    PendingAttachment? photo,
   }) async {
     final myName = await _myName();
     final ref = _groups.doc();
@@ -81,9 +81,12 @@ class UserGroupService {
         'joinedAt': FieldValue.serverTimestamp(),
       });
     await batch.commit();
-    if (photo != null) await _uploadPhoto(ref.id, photo);
     return ref.id;
   }
+
+  /// Uploads [photo] as the group's profile picture (owner only).
+  Future<void> setPhoto(String groupId, PendingAttachment photo) =>
+      _uploadPhoto(groupId, photo);
 
   Future<void> updateGroup(
     String groupId, {

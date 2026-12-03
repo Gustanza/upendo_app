@@ -579,5 +579,137 @@
   "withdrawErrorPhone": "Weka namba sahihi ya simu.",
   "withdrawErrorName": "Weka jina lako kamili.",
   "withdrawErrorIdPhoto": "Weka picha ya kitambulisho chako.",
-  "paymentUnderpaid": "Kiasi kilicholipwa ni kidogo kuliko bei ya kifurushi, kwa hiyo usajili haujawashwa. Wasiliana nasi kwa msaada."
+  "paymentUnderpaid": "Kiasi kilicholipwa ni kidogo kuliko bei ya kifurushi, kwa hiyo usajili haujawashwa. Wasiliana nasi kwa msaada.",
+  "groupPhotoFailed": "Kikundi kimeundwa, lakini picha haikuweza kupakiwa: {error}",
+  "@groupPhotoFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "tabSubcategories": "Vipengele",
+  "postGroupsTitle": "Makundi ya Mada",
+  "postGroupTopicsCount": "Mada {count}",
+  "@postGroupTopicsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postGroupsEmpty": "Hakuna makundi ya mada kwa sasa.",
+  "postGroupEmpty": "Hakuna mada kwenye kundi hili bado",
+  "postGroupEmptyBody": "Mada zitakazoongezwa zitaonekana hapa.",
+  "postGroupUnavailable": "Kundi hili halipatikani tena.",
+  "postGroupNewLabel": "MPYA",
+  "groupBadgeMains": "Mada",
+  "@groupBadgeMains": {
+    "description": "Label of the unread-count chip for a category group's main categories"
+  },
+  "groupBadgeSubs": "Vipengele",
+  "@groupBadgeSubs": {
+    "description": "Label of the unread-count chip for a category group's subcategories"
+  },
+  "groupBadgeUserGroups": "Vikundi",
+  "@groupBadgeUserGroups": {
+    "description": "Label of the unread-count chip for the user groups (inside a category group) the user is a member of"
+  },
+  "groupBadgeSummary": "Mpya — Mada: {mains}, Vipengele: {subs}, Vikundi: {groups}",
+  "@groupBadgeSummary": {
+    "description": "Accessibility/tooltip text for a category group's unread counts",
+    "placeholders": {
+      "mains": {
+        "type": "int"
+      },
+      "subs": {
+        "type": "int"
+      },
+      "groups": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxSearchHint": "Tafuta mazungumzo",
+  "inboxFilterAll": "Zote",
+  "inboxFilterUnread": "Hazijasomwa",
+  "inboxFilterArchived": "Zilizohifadhiwa",
+  "inboxContacts": "Anwani",
+  "inboxPrivacySecurity": "Faragha na usalama",
+  "inboxBlockedUsers": "Watu uliowazuia",
+  "inboxNoUnread": "Hakuna ujumbe ambao haujasomwa",
+  "inboxNoArchived": "Hakuna mazungumzo yaliyohifadhiwa",
+  "inboxNoSearchResults": "Hakuna matokeo ya \"{query}\"",
+  "@inboxNoSearchResults": {
+    "description": "Inbox/contacts search found nothing",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxNoMessagesMatch": "Hakuna ujumbe wenye \"{query}\"",
+  "@inboxNoMessagesMatch": {
+    "description": "In-chat message search found nothing",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxArchive": "Hifadhi kando",
+  "inboxUnarchive": "Rudisha kwenye jumbe",
+  "inboxArchivedSnack": "Mazungumzo yamehifadhiwa kando",
+  "inboxUnarchivedSnack": "Mazungumzo yamerudishwa kwenye jumbe zako",
+  "inboxMarkRead": "Weka kuwa yamesomwa",
+  "inboxBlock": "Zuia",
+  "inboxUnblock": "Ondoa kizuizi",
+  "inboxBlockTitle": "Umzuie {name}?",
+  "@inboxBlockTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxBlockBody": "Hataweza kukutumia ujumbe wala kuanzisha mazungumzo mapya nawe, na hatajulishwa. Historia ya mazungumzo itabaki. Unaweza kuondoa kizuizi wakati wowote.",
+  "inboxBlockedSnack": "Umemzuia {name}",
+  "@inboxBlockedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxUnblockedSnack": "Umemwondolea {name} kizuizi",
+  "@inboxUnblockedSnack": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxBlockedLabel": "Amezuiwa",
+  "inboxYouBlockedBanner": "Umemzuia {name}. Ondoa kizuizi ili kutuma ujumbe.",
+  "@inboxYouBlockedBanner": {
+    "description": "Shown instead of the message composer in a chat with someone the user blocked",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "inboxSendNotAllowed": "Ujumbe haujatumwa: mtu huyu hapokei jumbe zako.",
+  "inboxChatNotAllowed": "Mtu huyu hapokei mazungumzo mapya.",
+  "inboxSearchInChat": "Tafuta ndani ya mazungumzo",
+  "inboxSearchMessagesHint": "Tafuta ujumbe",
+  "inboxCloseSearch": "Funga utafutaji",
+  "inboxContactsSearchHint": "Tafuta anwani",
+  "inboxNoContacts": "Bado huna anwani. Watu unaozungumza nao wataonekana hapa.",
+  "inboxNewChat": "Mazungumzo mapya",
+  "inboxSendMessage": "Tuma ujumbe",
+  "inboxAllowNewChats": "Ruhusu mtu yeyote kuanzisha mazungumzo nawe",
+  "inboxAllowNewChatsBody": "Ukizima, watu ambao hamjawahi kuzungumza hawataweza kuanzisha mazungumzo nawe. Mazungumzo yaliyopo yataendelea kama kawaida.",
+  "inboxBlockingInfo": "Watu unaowazuia hawawezi kukutumia ujumbe wala kuanzisha mazungumzo nawe. Hawajulishwi, na historia ya mazungumzo inabaki.",
+  "inboxNoBlockedUsers": "Hujamzuia mtu yeyote."
 }

@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/category_model.dart';
+import '../utils/localized_text.dart';
 
 class CategoryPasswordDialog extends StatefulWidget {
   final Category category;
@@ -45,7 +46,7 @@ class _CategoryPasswordDialogState extends State<CategoryPasswordDialog> {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              widget.category.name,
+              widget.category.displayNameIn(context.contentLanguageCode),
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
             ),
           ),

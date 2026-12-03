@@ -7,6 +7,7 @@ import '../widgets/chat_room_view.dart';
 import '../widgets/thread_feed.dart';
 import 'category_posts_screen.dart';
 import 'user_groups_tab.dart';
+import '../utils/localized_text.dart';
 
 /// What a subcategory opens: the admin-curated topics it always had, plus
 /// the community spaces every user can use inside it —
@@ -58,7 +59,7 @@ class SubcategoryHubScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          category.name,
+                          category.displayNameIn(context.contentLanguageCode),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

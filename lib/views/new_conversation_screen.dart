@@ -93,6 +93,13 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
           ),
         ),
       );
+    } on ChatNotAllowedException {
+      // allowNewChats off, or they blocked me — deliberately not told which.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.inboxChatNotAllowed)),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

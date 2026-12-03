@@ -7,6 +7,21 @@ import '../services/post_service.dart';
 import '../widgets/post_stats_row.dart';
 import '../widgets/unread_badge.dart';
 import 'post_detail_screen.dart';
+import '../utils/localized_text.dart';
+
+/// The header's "N topics found" line, or null while the posts are loading
+/// or after a failed load — "0 topics found" above the error state would
+/// read as "this category is empty".
+@visibleForTesting
+String? topicsFoundLabel(
+  AppLocalizations l10n, {
+  required bool isLoading,
+  required Object? loadError,
+  required int count,
+}) {
+  if (isLoading || loadError != null) return null;
+  return l10n.topicsFound(count);
+}
 
 class CategoryPostsScreen extends StatefulWidget {
   final Category category;
@@ -28,6 +43,8 @@ class _CategoryPostsScreenState extends State<CategoryPostsScreen> {
   final PostService _postService = PostService();
   List<PostModel> _posts = [];
   bool _isLoading = true;
+  // Set when loading fails, so an error isn't mistaken for "no topics".
+  Object? _loadError;
 
   @override
   void initState() {
@@ -49,8 +66,19 @@ class _CategoryPostsScreenState extends State<CategoryPostsScreen> {
   }
 
   Future<void> _loadPosts() async {
+    if (_loadError != null) {
+      setState(() {
+        _loadError = null;
+        _isLoading = true;
+      });
+    }
     try {
-      final posts = await _postService.getPostsByCategory(widget.category.id);
+      // A subcategory also lists its main category's posts (Feature B);
+      // a main category (parentId null) only its own, as before.
+      final posts = await _postService.getPostsByCategory(
+        widget.category.id,
+        inheritFromParentId: widget.category.parentId,
+      );
       if (mounted) {
         setState(() {
           _posts = posts;
@@ -62,6 +90,7 @@ class _CategoryPostsScreenState extends State<CategoryPostsScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+          _loadError = e;
         });
       }
     }
@@ -71,6 +100,8 @@ class _CategoryPostsScreenState extends State<CategoryPostsScreen> {
   Widget build(BuildContext context) {
     final body = _isLoading
         ? const Center(child: CircularProgressIndicator())
+        : _loadError != null
+        ? _buildErrorState()
         : _posts.isEmpty
         ? _buildEmptyState()
         : _buildPostsList();
@@ -123,26 +154,55 @@ class _CategoryPostsScreenState extends State<CategoryPostsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.category.name,
+                      widget.category.displayNameIn(context.contentLanguageCode),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    Text(
-                      context.l10n.topicsFound(_posts.length),
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 14,
+                    if (topicsFoundLabel(
+                          context.l10n,
+                          isLoading: _isLoading,
+                          loadError: _loadError,
+                          count: _posts.length,
+                        )
+                        case final label?)
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
+            const SizedBox(height: 16),
+            Text(context.l10n.tryAgain, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text('$_loadError',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            const SizedBox(height: 16),
+            TextButton(onPressed: _loadPosts, child: Text(context.l10n.tryAgainButton)),
+          ],
+        ),
       ),
     );
   }

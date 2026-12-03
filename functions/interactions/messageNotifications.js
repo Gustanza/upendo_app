@@ -1,4 +1,5 @@
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentDeleted } = require('firebase-functions/v2/firestore');
+const { getStorage } = require('firebase-admin/storage');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { notifyRecipient, truncate } = require('./_util');
 
@@ -15,13 +16,15 @@ function attachmentLabel(attachments) {
   return '📎 Kiambatisho';
 }
 
-// Messages are never updated/deleted by clients (see firestore.rules), so
-// this only ever needs to react to creation — no transitionDelta needed
-// here, unlike the onDocumentWritten triggers in this directory.
+// Messages are never updated by clients (see firestore.rules); a sender
+// may delete their own, which cleanupConversationMessage below handles.
 const notifyConversationMessage = onDocumentCreated(
   'conversations/{conversationId}/messages/{messageId}',
   async (event) => {
-    const message = event.data.data();
+    const message = event.data?.data();
+    // The local emulator also delivers deletes to this created trigger
+    // (event.data has no data); nothing to notify about then.
+    if (!message) return;
     const senderId = message.senderId;
     const text = message.text || attachmentLabel(message.attachments);
 
@@ -55,4 +58,46 @@ const notifyConversationMessage = onDocumentCreated(
   },
 );
 
-module.exports = { notifyConversationMessage };
+// Preview fields for the newest message still in the conversation, or
+// null when none is left.
+async function latestMessagePreview(conversationRef) {
+  const snap = await conversationRef.collection('messages')
+    .orderBy('createdAt', 'desc').limit(1).get();
+  if (snap.empty) return null;
+  const m = snap.docs[0].data();
+  return {
+    text: m.text || attachmentLabel(m.attachments),
+    senderId: m.senderId,
+    createdAt: m.createdAt,
+  };
+}
+
+// A sender deleted their message (firestore.rules allows only that):
+// remove its poll answers and Storage files, and if it was the one shown
+// in the conversation list, show the newest remaining message instead.
+// updatedAt is left alone so the conversation keeps its place in the list.
+const cleanupConversationMessage = onDocumentDeleted(
+  'conversations/{conversationId}/messages/{messageId}',
+  async (event) => {
+    const { conversationId, messageId } = event.params;
+    const db = getFirestore();
+    await db.recursiveDelete(event.data.ref);
+    await getStorage().bucket()
+      .deleteFiles({ prefix: `conversations/${conversationId}/${messageId}/`, force: true })
+      .catch((err) => console.error(`cleanupConversationMessage: files of ${messageId}`, err));
+
+    const conversationRef = db.collection('conversations').doc(conversationId);
+    const conversationSnap = await conversationRef.get();
+    if (!conversationSnap.exists) return;
+    const shown = conversationSnap.data().lastMessage;
+    const deleted = event.data.data();
+    const wasShown = shown
+      && shown.senderId === deleted.senderId
+      && shown.createdAt && deleted.createdAt
+      && shown.createdAt.isEqual(deleted.createdAt);
+    if (!wasShown) return;
+    await conversationRef.update({ lastMessage: await latestMessagePreview(conversationRef) });
+  },
+);
+
+module.exports = { notifyConversationMessage, cleanupConversationMessage, latestMessagePreview };

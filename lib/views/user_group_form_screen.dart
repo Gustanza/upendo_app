@@ -65,8 +65,16 @@ class _UserGroupFormScreenState extends State<UserGroupFormScreen> {
           subcategoryId: widget.subcategoryId,
           name: _name.text,
           description: _description.text,
-          photo: _photo,
         );
+        // The group exists now; a failed picture upload must not send the
+        // user back to retry (which would create a duplicate group).
+        if (_photo != null) {
+          try {
+            await _service.setPhoto(groupId, _photo!);
+          } catch (e) {
+            messenger.showSnackBar(SnackBar(content: Text(l10n.groupPhotoFailed('$e'))));
+          }
+        }
       }
       if (mounted) Navigator.pop(context, groupId);
     } catch (e) {

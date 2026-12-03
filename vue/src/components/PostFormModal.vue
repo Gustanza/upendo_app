@@ -66,7 +66,7 @@
                   <span class="cat-trigger-icon" :style="{ background: catCssColor(selectedCategory.colorHex) }">
                     <span class="mi">{{ catIconChar(selectedCategory.iconCode) }}</span>
                   </span>
-                  <span class="cat-trigger-name">{{ selectedCategory.name }}</span>
+                  <span class="cat-trigger-name">{{ selectedCategory.label }}</span>
                 </template>
                 <template v-else>
                   <span class="cat-trigger-placeholder">Select a category…</span>
@@ -107,7 +107,7 @@
                     <span class="cat-option-icon" :style="{ background: catCssColor(cat.colorHex) }">
                       <span class="mi">{{ catIconChar(cat.iconCode) }}</span>
                     </span>
-                    <span class="cat-option-name">{{ cat.name }}</span>
+                    <span class="cat-option-name">{{ cat.label }}</span>
                     <svg v-if="form.category_id === cat.id" class="cat-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                       <polyline points="20 6 9 17 4 12"/>
                     </svg>
@@ -118,6 +118,7 @@
                 </div>
               </div>
             </div>
+            <p class="cat-hint">Posts on a main category also show in all its subcategories.</p>
           </div>
 
           <!-- Thumbnail upload -->
@@ -254,6 +255,7 @@ import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { collection, addDoc, doc, updateDoc, getDocs, serverTimestamp } from 'firebase/firestore'
 import { db } from '../fireconfigs.js'
 import { flutterColorToCss, iconChar } from '../utils/iconData.js'
+import { hierarchicalCategoryList } from '../utils/categoryOrder.js'
 import FileUploader from './FileUploader.vue'
 
 const catCssColor = (hex) => flutterColorToCss(hex ?? 0xFF1565C0)
@@ -287,7 +289,7 @@ const selectedCategory = computed(() =>
 const filteredCategories = computed(() => {
   const q = catSearch.value.trim().toLowerCase()
   if (!q) return categories.value
-  return categories.value.filter(c => c.name.toLowerCase().includes(q))
+  return categories.value.filter(c => c.label.toLowerCase().includes(q))
 })
 
 // "None" only makes sense to show while it'd actually match what's typed —
@@ -314,12 +316,24 @@ function selectCat(cat) {
 
 onMounted(async () => {
   const snap = await getDocs(collection(db, 'categories'))
-  categories.value = snap.docs.map(d => ({
+  const all = snap.docs.map(d => ({
     id: d.id,
     ...d.data(),
     iconCode: d.data().iconCode ?? 0xe2cc,
     colorHex: d.data().colorHex ?? 0xFF1565C0,
   }))
+  // Label subcategories "Main › Sub" and list each main followed by its
+  // subcategories, so a post can't be put on the wrong one by mistake (a
+  // subcategory's Topics tab shows its own posts plus its main category's —
+  // a post on a subcategory never shows on its siblings).
+  const byId = new Map(all.map(c => [c.id, c]))
+  for (const c of all) {
+    const parent = c.parentId ? byId.get(c.parentId) : null
+    c.label = parent ? `${parent.name} › ${c.name}` : c.name
+  }
+  // Mains by natural name ("2." before "10."), each followed by its
+  // subcategories in their display order — the same comparator as the app.
+  categories.value = hierarchicalCategoryList(all)
   categoriesLoading.value = false
 })
 
@@ -496,6 +510,7 @@ async function save() {
 .label { font-size: 13px; font-weight: 600; color: #374151; display: flex; align-items: center; gap: 6px; }
 .req { color: #e53e3e; }
 .label-hint { font-weight: 400; color: #9ca3af; font-size: 12px; }
+.cat-hint { margin: 6px 0 0; color: #9ca3af; font-size: 12px; }
 
 .input {
   padding: 9px 12px; border: 1.5px solid #dde0ee; border-radius: 8px;
